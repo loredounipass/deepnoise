@@ -1,7 +1,7 @@
 # DeepNoise — Real-Time AI Noise Cancellation
 
 <p align="center">
-  <img src="deepnoise-logo.jpg" alt="DeepNoise Mascot Logo" width="160" />
+  <img src="assets/deepnoise-ui.png" alt="DeepNoise Interface" width="460" />
 </p>
 
 <p align="center">
@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/loredounipass/deepnoise/releases/latest"><img src="https://img.shields.io/badge/Release-v1.3.1-28a745?style=for-the-badge&logo=windows" alt="Latest Release" /></a>
+  <a href="https://github.com/loredounipass/deepnoise/releases/latest"><img src="https://img.shields.io/badge/Release-v1.4.0-28a745?style=for-the-badge&logo=windows" alt="Latest Release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="License" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows_10%2F11-0078D6?style=for-the-badge&logo=windows" alt="Platform" />
   <a href="https://t.me/deepnoisesupport"><img src="https://img.shields.io/badge/Telegram-Support-2CA5E0?style=for-the-badge&logo=telegram" alt="Telegram Support" /></a>
