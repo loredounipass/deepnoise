@@ -1534,8 +1534,8 @@ class DeepNoiseGUI:
             try:
                 vp_w = dpg.get_viewport_client_width()
                 vp_h = dpg.get_viewport_client_height()
-                w = self.s(450)
-                h = self.s(380)
+                w = self.s(470)
+                h = self.s(550)
                 dpg.set_item_pos("modal_how_to_use", [max(0, (vp_w - w) // 2), max(0, (vp_h - h) // 2)])
             except Exception:
                 pass
@@ -2303,6 +2303,15 @@ class DeepNoiseGUI:
             if self.font_small:
                 dpg.bind_item_font("footer_creator_text", self.font_small)
 
+            # Bind header font to documentation titles
+            if self.font_header:
+                for doc_idx in range(1, 9):
+                    doc_tag = f"doc_title_{doc_idx}"
+                    if dpg.does_item_exist(doc_tag):
+                        dpg.bind_item_font(doc_tag, self.font_header)
+                if dpg.does_item_exist("doc_title_tip"):
+                    dpg.bind_item_font("doc_title_tip", self.font_header)
+
             # Initialize boost button states
             self._update_boost_buttons_ui()
 
@@ -2366,12 +2375,12 @@ class DeepNoiseGUI:
             dpg.bind_item_theme("btn_install_done", self.theme_voice_btn)
 
             # --- MODAL: HOW TO USE DEEPNOISE ---
-            guide_w = self.s(450)
-            guide_h = self.s(380)
+            guide_w = self.s(470)
+            guide_h = self.s(550)
             guide_x = max(0, (self.s(520) - guide_w) // 2)
             guide_y = max(0, (self.s(652) - guide_h) // 2)
             with dpg.window(
-                label="How to Use DeepNoise",
+                label="DeepNoise Documentation & User Guide",
                 modal=True,
                 show=False,
                 tag="modal_how_to_use",
@@ -2382,28 +2391,139 @@ class DeepNoiseGUI:
                 height=guide_h,
                 pos=[guide_x, guide_y]
             ):
-                dpg.add_text("Just click START. Most apps will switch to clean\naudio automatically.", color=[35, 45, 60])
-                dpg.add_spacer(height=self.s(6))
+                with dpg.child_window(
+                    tag="how_to_use_scroll_area",
+                    width=-1,
+                    height=guide_h - self.s(85),
+                    border=False,
+                    no_scrollbar=False,
+                ):
+                    # 1. Microphone Input
+                    dpg.add_text("1. Microphone Input", color=[20, 105, 215], tag="doc_title_1")
+                    dpg.add_text(
+                        "Selects your physical recording source (microphone, headset, or USB interface). "
+                        "DeepNoise interfaces directly with Windows CoreAudio / WASAPI at 48kHz with ultra-low latency. "
+                        "Switching microphones reconfigures the audio pipeline in real time.",
+                        color=[45, 55, 72],
+                        wrap=self.s(430)
+                    )
+                    dpg.add_spacer(height=self.s(4))
+                    dpg.add_separator()
+                    dpg.add_spacer(height=self.s(4))
 
-                dpg.add_text("Notes: Only When Needed (Games & Voice Apps)", color=[25, 105, 200])
-                dpg.add_text(
-                    "If an app or game doesn't pick up the noise filter,\ngo to its audio settings and choose:",
-                    color=[50, 62, 78]
-                )
-                dpg.add_spacer(height=self.s(2))
-                dpg.add_text("Microphone  ->  CABLE Output", color=[22, 138, 72])
-                dpg.add_spacer(height=self.s(2))
-                dpg.add_text("(This guarantees clean voice, no restart needed.)", color=[100, 115, 135])
+                    # 2. Microphone Boost
+                    dpg.add_text("2. Microphone Boost (0 dB, +5 dB, +10 dB, +15 dB)", color=[20, 105, 215], tag="doc_title_2")
+                    dpg.add_text(
+                        "Provides clean digital pre-amplification before neural processing. "
+                        "Ideal for low-gain headsets or distant laptop microphones. "
+                        "Ensures the AI noise model receives an optimal signal level without audio clipping.",
+                        color=[45, 55, 72],
+                        wrap=self.s(430)
+                    )
+                    dpg.add_spacer(height=self.s(4))
+                    dpg.add_separator()
+                    dpg.add_spacer(height=self.s(4))
 
-                dpg.add_spacer(height=self.s(12))
+                    # 3. Voice Sensitivity Threshold
+                    dpg.add_text("3. Voice Sensitivity Threshold", color=[20, 105, 215], tag="doc_title_3")
+                    dpg.add_text(
+                        "Calibrates the neural Voice Activity Detection (VAD) adaptive gate.\n"
+                        "- Higher values (0.70 - 0.95): Closes the gate more aggressively; best for noisy environments with loud mechanical keyboards or background chatter.\n"
+                        "- Lower values (0.20 - 0.40): Keeps the gate sensitive for quiet speech, whispering, and nuanced vocals.",
+                        color=[45, 55, 72],
+                        wrap=self.s(430)
+                    )
+                    dpg.add_spacer(height=self.s(4))
+                    dpg.add_separator()
+                    dpg.add_spacer(height=self.s(4))
+
+                    # 4. Set as Default Microphone while active
+                    dpg.add_text("4. Set as Default Microphone while active", color=[20, 105, 215], tag="doc_title_4")
+                    dpg.add_text(
+                        "Automates system-wide audio routing. When CANCEL NOISE is active, "
+                        "DeepNoise sets Windows Default Recording and Communication device to 'CABLE Output'. "
+                        "When stopped or closed, your original physical microphone is restored instantly with zero app restarts.",
+                        color=[45, 55, 72],
+                        wrap=self.s(430)
+                    )
+                    dpg.add_spacer(height=self.s(4))
+                    dpg.add_separator()
+                    dpg.add_spacer(height=self.s(4))
+
+                    # 5. Music & Singing Mode
+                    dpg.add_text("5. Music & Singing Mode", color=[20, 105, 215], tag="doc_title_5")
+                    dpg.add_text(
+                        "Optimized for singing, musical instruments, and continuous vocal expressions. "
+                        "Extends vocal hangover sustain from 320ms to 800ms and bypasses speech suppression "
+                        "to preserve natural acoustic resonance, sustained notes, and musical dynamics.",
+                        color=[45, 55, 72],
+                        wrap=self.s(430)
+                    )
+                    dpg.add_spacer(height=self.s(4))
+                    dpg.add_separator()
+                    dpg.add_spacer(height=self.s(4))
+
+                    # 6. Launch automatically on Windows startup
+                    dpg.add_text("6. Launch automatically on Windows startup", color=[20, 105, 215], tag="doc_title_6")
+                    dpg.add_text(
+                        "Registers DeepNoise in Windows Startup (HKCU Run). "
+                        "Launches minimized to the System Tray on boot so your microphone is always clean "
+                        "and ready, consuming near-zero idle CPU.",
+                        color=[45, 55, 72],
+                        wrap=self.s(430)
+                    )
+                    dpg.add_spacer(height=self.s(4))
+                    dpg.add_separator()
+                    dpg.add_spacer(height=self.s(4))
+
+                    # 7. CANCEL NOISE
+                    dpg.add_text("7. CANCEL NOISE (Main Engine)", color=[20, 105, 215], tag="doc_title_7")
+                    dpg.add_text(
+                        "Activates the real-time AI noise suppression engine. "
+                        "Executes high-pass filtering (80Hz), RNNoise deep neural network inference (<10ms latency), "
+                        "transient suppression, and adaptive gating. Click again to stop and restore physical mic.",
+                        color=[45, 55, 72],
+                        wrap=self.s(430)
+                    )
+                    dpg.add_spacer(height=self.s(4))
+                    dpg.add_separator()
+                    dpg.add_spacer(height=self.s(4))
+
+                    # 8. Hear Myself (Voice Test)
+                    dpg.add_text("8. Hear Myself (Voice Test & A/B Comparison)", color=[20, 105, 215], tag="doc_title_8")
+                    dpg.add_text(
+                        "Instant voice preview and A/B filter verification studio:\n"
+                        "- Zero Disk Usage: Audio is stored strictly in RAM.\n"
+                        "- Full Stop Controls: Stop recording early with 'Listen Now' or stop anytime with 'Stop'.\n"
+                        "- Live AI Filter Toggle: Flip the 'Apply AI Filter' switch while playing to hear live comparison between raw background noise and crystal-clear voice.\n"
+                        "- Replay: Re-listen to your recording anytime without re-recording.",
+                        color=[45, 55, 72],
+                        wrap=self.s(430)
+                    )
+                    dpg.add_spacer(height=self.s(4))
+                    dpg.add_separator()
+                    dpg.add_spacer(height=self.s(4))
+
+                    # Integration Tip
+                    dpg.add_text("Pro Tip: App-Specific Audio Settings", color=[18, 140, 68], tag="doc_title_tip")
+                    dpg.add_text(
+                        "If an app or game (e.g., Discord, CS:GO, Call of Duty) does not follow Windows Default Device, "
+                        "go to its in-game audio settings and explicitly set:\n"
+                        "Microphone / Input -> CABLE Output (VB-Audio Virtual Cable)",
+                        color=[45, 55, 72],
+                        wrap=self.s(430)
+                    )
+                    dpg.add_spacer(height=self.s(6))
+
+                dpg.add_spacer(height=self.s(4))
                 with dpg.group(horizontal=True):
-                    dpg.add_spacer(width=(guide_w - self.s(130)) // 2 - self.s(18))
+                    dpg.add_spacer(width=(guide_w - self.s(140)) // 2 - self.s(16))
                     dpg.add_button(
                         label="Got It",
                         callback=lambda: dpg.hide_item("modal_how_to_use"),
                         tag="btn_how_to_use_ok",
-                        width=self.s(130),
-                        height=self.s(34)
+                        width=self.s(140),
+                        height=self.s(32)
                     )
             dpg.bind_item_theme("modal_how_to_use", theme_modal)
             dpg.bind_item_theme("btn_how_to_use_ok", self.theme_voice_btn)
