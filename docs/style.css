@@ -46,7 +46,7 @@
       color: var(--text);
       text-decoration: none;
     }
-    .brand img { width: 24px; height: 24px; }
+    .brand img { width: 28px; height: 28px; border-radius: 6px; object-fit: contain; }
     .nav-links {
       display: flex;
       gap: 20px;
