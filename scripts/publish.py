@@ -61,7 +61,7 @@ VERSION_INFO_CLI_TXT = REPO_ROOT / "build" / "version_info_cli.txt"
 DIST_DEEPNOISE_DIR = REPO_ROOT / "dist" / "deepnoise"
 DIST_INSTALLER_DIR = REPO_ROOT / "dist" / "installer"
 
-GITHUB_OWNER = "skttr87"
+GITHUB_OWNER = "loredounipass"
 GITHUB_REPO = "deepnoise"
 DEFAULT_GIT_CANDIDATES = [
     r"D:\dev\git\cmd\git.exe",
