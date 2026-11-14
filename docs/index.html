@@ -130,7 +130,6 @@
     <section class="hero" style="border-top: none;">
       <div class="hero-grid">
         <div class="hero-content">
-          <div class="tagline-badge" id="release-badge">v1.4.0 • Windows 10 & 11 • Free & Open Source</div>
           <h1>Studio-Grade AI Noise Cancellation for Windows.</h1>
           <p class="subtitle">
             Isolate pure human voice and silence background chaos in real time. Powered by on-device deep learning (&lt;1.5% CPU, 0% GPU) for remote meetings, competitive gaming, and studio recording — 100% free, private, and offline.
@@ -489,8 +488,6 @@
       function applyRelease(data) {
         if (!data || !data.tag_name) return;
         var tag = data.tag_name;
-        var badge = document.getElementById('release-badge');
-        if (badge) badge.textContent = tag + ' • Windows 10 & 11 • Free & Open Source';
 
         var exeAsset = (data.assets || []).find(function(a) {
           return a.name && a.name.toLowerCase().endsWith('.exe');

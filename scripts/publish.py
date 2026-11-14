@@ -226,12 +226,6 @@ def update_docs_files(version: str) -> bool:
             rf'\g<1>v{version}\g<2>v{version}\g<3>',
             index_text
         )
-        # release badge
-        index_text = re.sub(
-            r'(<div class="tagline-badge" id="release-badge">)v?[^ ]+(\s*•\s*Windows)',
-            rf'\g<1>v{version}\g<2>',
-            index_text
-        )
         # cta download link
         index_text = re.sub(
             r'(href="https://github\.com/[^/]+/[^/]+/releases/download/)v?[^/]+(/DeepNoise-)[^/]+(-Setup\.exe" class="btn-download")',
