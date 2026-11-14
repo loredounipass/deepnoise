@@ -15,12 +15,13 @@
     "vad_onset_snr_db": 10.0,
     "vad_floor_gain": 0.06,
     "output_gain": 1.08,
-    "mic_boost_db": 0,
+    "mic_boost_db": 5,
     "auto_level": false,
     "music_mode": false,
     "is_swapped": false,
-    "original_mic_id": null,
+    "original_mic_id": "{0.0.1.00000000}.{b16404f0-8b77-4d93-80af-2a60c0306fdb}",
     "auto_route": true,
     "start_with_windows": true,
-    "vad_customized": true
+    "vad_customized": true,
+    "voice_test_ai_enabled": false
 }

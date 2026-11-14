@@ -313,6 +313,12 @@ class DeepNoiseGUI:
         self._vad_timer_lock = threading.Lock()
         self._vad_save_timer: Optional[threading.Timer] = None
         self._cancel_voice_test = False
+        self.voice_test_ai_enabled = bool(self.config.get("voice_test_ai_enabled", True))
+        self._voice_test_raw_audio: Optional[np.ndarray] = None
+        self._voice_test_clean_audio: Optional[np.ndarray] = None
+        self._has_saved_voice_test = False
+        self._voice_test_state = "idle"
+        self._finish_recording_early = False
 
         self.input_devices: List[Dict] = []
         self.device_map: Dict[str, int] = {}
@@ -640,7 +646,7 @@ class DeepNoiseGUI:
                             if self._ui_built and dpg.does_item_exist("status_badge_text"):
                                 dpg.set_value("status_badge_text", "[ STOPPED ]")
                                 dpg.configure_item("status_badge_text", color=[210, 45, 45])
-                                dpg.configure_item("btn_toggle", label="START", enabled=True)
+                                dpg.configure_item("btn_toggle", label="CANCEL NOISE", enabled=True)
                                 dpg.bind_item_theme("btn_toggle", self.theme_start_btn)
                             self._set_voice_test_button_state(True)
                             self.set_status_pill(f"▲ {self._format_audio_error(e)}", [210, 45, 45])
@@ -742,16 +748,33 @@ class DeepNoiseGUI:
 
     def _set_voice_test_button_state(self, enabled: bool):
         """Sets the voice test button enabled/disabled state, contextual label, and theme."""
-        if not self._ui_built or not dpg.does_item_exist("btn_voice_test"):
+        if not getattr(self, '_ui_built', False) or not dpg.does_item_exist("btn_voice_test"):
             return
         if enabled and not self.is_vbcable_installed:
             enabled = False
         if enabled:
-            dpg.configure_item("btn_voice_test", enabled=True, label="Hear Myself (11s Voice Test)")
-            dpg.bind_item_theme("btn_voice_test", self.theme_voice_btn)
+            if getattr(self, '_has_saved_voice_test', False) and self._voice_test_clean_audio is not None:
+                dpg.configure_item("btn_voice_test", enabled=True, label="Record New Test", width=self.s(390))
+                dpg.bind_item_theme("btn_voice_test", self.theme_voice_btn)
+                if dpg.does_item_exist("btn_voice_test_replay"):
+                    dpg.configure_item("btn_voice_test_replay", show=True, enabled=True, width=self.s(80))
+                    dpg.bind_item_theme("btn_voice_test_replay", self.theme_voice_btn)
+                if dpg.does_item_exist("btn_voice_test_stop"):
+                    dpg.configure_item("btn_voice_test_stop", show=False)
+            else:
+                dpg.configure_item("btn_voice_test", enabled=True, label="Hear Myself (11s Voice Test)", width=-1)
+                dpg.bind_item_theme("btn_voice_test", self.theme_voice_btn)
+                if dpg.does_item_exist("btn_voice_test_replay"):
+                    dpg.configure_item("btn_voice_test_replay", show=False)
+                if dpg.does_item_exist("btn_voice_test_stop"):
+                    dpg.configure_item("btn_voice_test_stop", show=False)
         else:
-            dpg.configure_item("btn_voice_test", enabled=False, label="Voice Test Unavailable")
+            dpg.configure_item("btn_voice_test", enabled=False, label="Voice Test Unavailable", width=-1)
             dpg.bind_item_theme("btn_voice_test", self.theme_voice_btn_disabled)
+            if dpg.does_item_exist("btn_voice_test_replay"):
+                dpg.configure_item("btn_voice_test_replay", show=False)
+            if dpg.does_item_exist("btn_voice_test_stop"):
+                dpg.configure_item("btn_voice_test_stop", show=False)
 
     def _update_toggle_ui(self, tag: str, is_on: bool):
         """Refreshes the visual switch track and knob colors and position."""
@@ -803,6 +826,16 @@ class DeepNoiseGUI:
             curr = getattr(self, "is_autostart_active", False)
             self.on_autostart_toggled(tag, not curr)
             self._update_toggle_ui(tag, self.is_autostart_active)
+        elif tag == "chk_voice_test_ai":
+            curr = getattr(self, "voice_test_ai_enabled", True)
+            self.voice_test_ai_enabled = not curr
+            self.config["voice_test_ai_enabled"] = self.voice_test_ai_enabled
+            save_config(self.config)
+            self._update_toggle_ui(tag, self.voice_test_ai_enabled)
+            print(f"[VOICE TEST] AI filter in voice test: {self.voice_test_ai_enabled}")
+            if getattr(self, '_is_testing_voice', False) and getattr(self, '_voice_test_state', '') == "playing":
+                filter_status = "AI Filter ON" if self.voice_test_ai_enabled else "AI Filter OFF (Raw)"
+                self.set_status_pill(f"◌ Voice Test: Playing ({filter_status})...", [20, 110, 200])
 
     def _add_toggle_row(self, tag: str, label: str, initial_value: bool, on_click):
         """Builds a modern toggle switch row with responsive hit area."""
@@ -1037,7 +1070,7 @@ class DeepNoiseGUI:
                     else:
                         dpg.set_value("status_badge_text", "[ STOPPED ]")
                         dpg.configure_item("status_badge_text", color=[210, 45, 45])
-                        dpg.configure_item("btn_toggle", label="START", enabled=True)
+                        dpg.configure_item("btn_toggle", label="CANCEL NOISE", enabled=True)
                         dpg.bind_item_theme("btn_toggle", self.theme_start_btn)
                         self._set_voice_test_button_state(True)
 
@@ -1074,7 +1107,7 @@ class DeepNoiseGUI:
 
                     dpg.set_value("status_badge_text", "[ STOPPED ]")
                     dpg.configure_item("status_badge_text", color=[210, 45, 45])
-                    dpg.configure_item("btn_toggle", label="START", enabled=True)
+                    dpg.configure_item("btn_toggle", label="CANCEL NOISE", enabled=True)
                     dpg.bind_item_theme("btn_toggle", self.theme_start_btn)
                     self._set_voice_test_button_state(True)
                     self.set_status_pill(self._get_idle_status(), self._get_idle_color())
@@ -1083,12 +1116,46 @@ class DeepNoiseGUI:
             threading.Thread(target=_stop_worker, daemon=True).start()
 
     def start_voice_test(self, sender=None, app_data=None):
-        """Starts the 11-second in-memory voice preview test."""
+        """Starts or controls the in-memory voice preview test."""
+        if self._is_testing_voice:
+            if self._voice_test_state == "recording":
+                print("[VOICE TEST] User clicked to finish recording early and listen.")
+                self._finish_recording_early = True
+            elif self._voice_test_state == "playing":
+                print("[VOICE TEST] User clicked to stop playback.")
+                self._cancel_voice_test = True
+            return
+
         if not self.is_vbcable_installed:
             self.set_status_pill("▲ Virtual Cable required • Please install driver", [195, 115, 15])
             return
         if self.is_running:
             self.set_status_pill("▲ Stop noise cancellation first to run voice test.", [195, 115, 15])
+            return
+        if not self._state_lock.acquire(blocking=False):
+            return
+
+        self._is_testing_voice = True
+        self._voice_test_state = "recording"
+        self._cancel_voice_test = False
+        self._finish_recording_early = False
+        if dpg.does_item_exist("btn_toggle"):
+            dpg.configure_item("btn_toggle", enabled=False)
+
+        threading.Thread(target=self._run_voice_test_worker, daemon=True).start()
+
+    def stop_voice_test(self, sender=None, app_data=None):
+        """Cancels/stops the voice test immediately."""
+        print("[VOICE TEST] User clicked Stop.")
+        self._cancel_voice_test = True
+        self._finish_recording_early = False
+
+    def replay_voice_test(self, sender=None, app_data=None):
+        """Replays the recorded voice test using current AI filter toggle."""
+        if not getattr(self, '_has_saved_voice_test', False) or self._voice_test_raw_audio is None or self._voice_test_clean_audio is None:
+            return
+        if self.is_running:
+            self.set_status_pill("▲ Stop noise cancellation first to play voice test.", [195, 115, 15])
             return
         if self._is_testing_voice:
             return
@@ -1097,19 +1164,111 @@ class DeepNoiseGUI:
 
         self._is_testing_voice = True
         self._cancel_voice_test = False
-        dpg.configure_item("btn_voice_test", enabled=False, label="Testing...")
-        dpg.configure_item("btn_toggle", enabled=False)
+        self._finish_recording_early = False
+        if dpg.does_item_exist("btn_toggle"):
+            dpg.configure_item("btn_toggle", enabled=False)
 
-        threading.Thread(target=self._run_voice_test_worker, daemon=True).start()
+        def _worker():
+            try:
+                self._play_voice_test_audio(self._voice_test_raw_audio, self._voice_test_clean_audio)
+                if self._cancel_voice_test:
+                    self.set_status_pill("● Voice test stopped • Ready to replay", [22, 138, 72])
+                else:
+                    self.set_status_pill("● Voice test complete • Ready to replay", [22, 138, 72])
+            except Exception as e:
+                print(f"[VOICE TEST] Replay error: {e}")
+                self.set_status_pill(f"▲ Playback error: {e}", [210, 45, 45])
+            finally:
+                self._is_testing_voice = False
+                self._voice_test_state = "idle"
+                self._set_voice_test_button_state(True)
+                if dpg.does_item_exist("btn_toggle"):
+                    dpg.configure_item("btn_toggle", enabled=True)
+                self._release_state_lock()
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _play_voice_test_audio(self, raw_audio: np.ndarray, clean_audio: np.ndarray):
+        """Plays back recorded voice test audio with real-time AI filter toggle switching."""
+        self._voice_test_state = "playing"
+        self._cancel_voice_test = False
+        total_samples = min(len(raw_audio), len(clean_audio))
+        if total_samples <= 0:
+            return
+
+        out_dev = get_physical_output_device(force_rescan=True)
+        out_idx = out_dev['index'] if (out_dev and isinstance(out_dev, dict)) else (out_dev if isinstance(out_dev, int) else sd.default.device[1])
+        try:
+            raw_devs = sd.query_devices()
+            raw_apis = sd.query_hostapis()
+            safe_out_idx, _ = resolve_single(raw_devs, raw_apis, out_idx, is_input=False)
+        except Exception:
+            safe_out_idx = out_idx
+
+        out_info = sd.query_devices(safe_out_idx)
+        out_channels = min(2, max(1, out_info['max_output_channels']))
+
+        out_extra_settings = None
+        try:
+            raw_apis = sd.query_hostapis()
+            out_api_idx = out_info.get('hostapi')
+            if out_api_idx is not None and isinstance(raw_apis, (list, tuple)) and out_api_idx < len(raw_apis):
+                if 'WASAPI' in raw_apis[out_api_idx]['name'].upper():
+                    out_extra_settings = sd.WasapiSettings(auto_convert=True)
+        except Exception:
+            out_extra_settings = None
+
+        total_sec = max(1, int(math.ceil(total_samples / SAMPLE_RATE)))
+        if dpg.does_item_exist("btn_voice_test"):
+            dpg.configure_item("btn_voice_test", label=f"Stop Playback ({total_sec}s)", width=-1)
+            dpg.bind_item_theme("btn_voice_test", self.theme_stop_btn)
+        if dpg.does_item_exist("btn_voice_test_stop"):
+            dpg.configure_item("btn_voice_test_stop", show=False)
+        if dpg.does_item_exist("btn_voice_test_replay"):
+            dpg.configure_item("btn_voice_test_replay", show=False)
+
+        chunk_size = FRAME_SIZE
+        pos = 0
+
+        with sd.OutputStream(
+            samplerate=SAMPLE_RATE,
+            blocksize=chunk_size,
+            device=safe_out_idx,
+            channels=out_channels,
+            dtype='float32',
+            extra_settings=out_extra_settings,
+        ) as out_stream:
+            last_sec_reported = -1
+            while pos < total_samples:
+                if not self._app_running or self._cancel_voice_test:
+                    break
+
+                chunk_len = min(chunk_size, total_samples - pos)
+                source = clean_audio if getattr(self, 'voice_test_ai_enabled', True) else raw_audio
+                frame = source[pos : pos + chunk_len]
+
+                if out_channels == 2:
+                    out_chunk = np.column_stack((frame, frame))
+                else:
+                    out_chunk = frame.reshape(-1, 1)
+
+                out_stream.write(out_chunk)
+                pos += chunk_len
+
+                sec_left = max(0, int(math.ceil((total_samples - pos) / SAMPLE_RATE)))
+                if sec_left != last_sec_reported:
+                    last_sec_reported = sec_left
+                    filter_status = "AI Filter ON" if getattr(self, 'voice_test_ai_enabled', True) else "AI Filter OFF (Raw)"
+                    self.set_status_pill(f"◌ Voice Test: Playing ({filter_status})... ({sec_left}s left)", [20, 110, 200])
+                    if dpg.does_item_exist("btn_voice_test"):
+                        dpg.configure_item("btn_voice_test", label=f"Stop Playback ({sec_left}s)")
 
     def _run_voice_test_worker(self):
         """
-        Executes the 3-phase Voice Test:
-        Phase 1: Record 11s from physical microphone (speakers MUTED, zero acoustic feedback).
-                 Processed in-flight through HighPassFilter, RNNoise, AdaptiveNoiseGate, and mic_gain.
-                 Stored strictly in RAM (numpy float32 buffer).
-        Phase 2: Play back 11s processed audio through primary physical playback device.
-        Phase 3: Immediate RAM purge (buffer deleted, zero disk files).
+        Executes the Voice Test:
+        Phase 1: Record up to 11s from physical microphone (speakers MUTED, zero acoustic feedback).
+                 Records both raw input and clean DSP-processed audio in RAM.
+        Phase 2: Play back audio through primary physical playback device with live A/B toggle.
         """
         rn = None
         try:
@@ -1117,7 +1276,6 @@ class DeepNoiseGUI:
                 self.set_status_pill("▲ No microphone selected for voice test.", [210, 45, 45])
                 return
 
-            # Resolve safe non-WDM-KS input endpoint for voice preview
             try:
                 raw_devs = sd.query_devices()
                 raw_apis = sd.query_hostapis()
@@ -1131,7 +1289,6 @@ class DeepNoiseGUI:
             in_info = sd.query_devices(safe_input_idx)
             in_channels = min(2, max(1, in_info['max_input_channels']))
 
-            # Instantiate DSP chain matching current settings
             boost_db = self.config.get("mic_boost_db", 0)
             boost_mult = 10.0 ** (boost_db / 20.0)
             dev_name = in_info.get('name', '')
@@ -1164,12 +1321,11 @@ class DeepNoiseGUI:
             gate.recalibrate()
             leveler = SpeechLeveler() if self.config.get("auto_level", False) else None
 
-            # Phase 1: Record 11 seconds (speakers MUTED, RAM only)
             total_chunks = 1100
             chunk_size = FRAME_SIZE
-            processed_chunks = []
+            raw_chunks = []
+            clean_chunks = []
 
-            # Query host API for WASAPI auto_convert sample rate resiliency (e.g. 16kHz Bluetooth mics)
             in_extra_settings = None
             try:
                 raw_apis = sd.query_hostapis()
@@ -1180,7 +1336,17 @@ class DeepNoiseGUI:
             except Exception:
                 in_extra_settings = None
 
-            print(f"[VOICE TEST] Phase 1: Recording 11s from [{safe_input_idx}] {in_info['name']}...")
+            print(f"[VOICE TEST] Phase 1: Recording from [{safe_input_idx}] {in_info['name']}...")
+            self._voice_test_state = "recording"
+
+            if dpg.does_item_exist("btn_voice_test"):
+                dpg.configure_item("btn_voice_test", label="Listen Now (11s)", width=self.s(390))
+                dpg.bind_item_theme("btn_voice_test", self.theme_voice_btn)
+            if dpg.does_item_exist("btn_voice_test_stop"):
+                dpg.configure_item("btn_voice_test_stop", show=True, label="Stop", width=self.s(80))
+            if dpg.does_item_exist("btn_voice_test_replay"):
+                dpg.configure_item("btn_voice_test_replay", show=False)
+
             with sd.InputStream(
                 samplerate=SAMPLE_RATE,
                 blocksize=chunk_size,
@@ -1190,10 +1356,9 @@ class DeepNoiseGUI:
                 extra_settings=in_extra_settings,
             ) as stream:
                 for chunk_idx in range(total_chunks):
-                    if not self._app_running or self._cancel_voice_test:
+                    if not self._app_running or self._cancel_voice_test or self._finish_recording_early:
                         break
                     indata, _ = stream.read(chunk_size)
-                    # Mono mix
                     if indata.ndim > 1 and indata.shape[1] >= 2:
                         mono = (indata[:, 0] + indata[:, 1]) * 0.5
                     elif indata.ndim > 1:
@@ -1201,8 +1366,10 @@ class DeepNoiseGUI:
                     else:
                         mono = indata.copy()
 
-                    # Unified Single-Frame DSP Pipeline
-                    mono, _, _, _ = process_mono_frame(
+                    raw_frame = np.clip(mono * total_gain, -1.0, 1.0)
+                    raw_chunks.append(raw_frame)
+
+                    clean_frame, _, _, _ = process_mono_frame(
                         frame_mono=mono,
                         rnnoise=rn,
                         hpf=hpf,
@@ -1213,67 +1380,32 @@ class DeepNoiseGUI:
                         transient_suppressor=ts,
                         mic_boost_db=float(boost_db),
                     )
-                    processed_chunks.append(mono)
+                    clean_chunks.append(clean_frame)
 
-                    # Update countdown UI once every 100 chunks (~1.0s)
                     if chunk_idx % 100 == 0:
                         sec_left = 11 - (chunk_idx // 100)
                         self.set_status_pill(f"◌ Voice Test: Recording to RAM... ({sec_left}s left)", [20, 110, 200])
-                        dpg.configure_item("btn_voice_test", label=f"Recording... ({sec_left}s)")
+                        if dpg.does_item_exist("btn_voice_test"):
+                            dpg.configure_item("btn_voice_test", label=f"Listen Now ({sec_left}s)")
 
-            if not self._app_running or self._cancel_voice_test or not processed_chunks:
+            if not self._app_running or self._cancel_voice_test or len(clean_chunks) < 30:
+                print("[VOICE TEST] Recording stopped or cancelled.")
+                self.set_status_pill("● Voice test stopped", [100, 115, 130])
                 return
 
-            # Combine processed chunks strictly in RAM
-            full_audio = np.concatenate(processed_chunks, axis=0)
+            raw_audio = np.concatenate(raw_chunks, axis=0)
+            clean_audio = np.concatenate(clean_chunks, axis=0)
+            self._voice_test_raw_audio = raw_audio
+            self._voice_test_clean_audio = clean_audio
+            self._has_saved_voice_test = True
 
-            # Phase 2: Playback 11s through primary physical speakers/headphones
-            out_dev = get_physical_output_device(force_rescan=True)
-            out_idx = out_dev['index'] if (out_dev and isinstance(out_dev, dict)) else (out_dev if isinstance(out_dev, int) else sd.default.device[1])
-            try:
-                raw_devs = sd.query_devices()
-                raw_apis = sd.query_hostapis()
-                safe_out_idx, _ = resolve_single(raw_devs, raw_apis, out_idx, is_input=False)
-            except Exception:
-                safe_out_idx = out_idx
+            # Phase 2: Playback
+            self._play_voice_test_audio(raw_audio, clean_audio)
 
-            out_info = sd.query_devices(safe_out_idx)
-            out_channels = min(2, max(1, out_info['max_output_channels']))
-
-            out_extra_settings = None
-            try:
-                raw_apis = sd.query_hostapis()
-                out_api_idx = out_info.get('hostapi')
-                if out_api_idx is not None and isinstance(raw_apis, (list, tuple)) and out_api_idx < len(raw_apis):
-                    if 'WASAPI' in raw_apis[out_api_idx]['name'].upper():
-                        out_extra_settings = sd.WasapiSettings(auto_convert=True)
-            except Exception:
-                out_extra_settings = None
-
-            print(f"[VOICE TEST] Phase 2: Playing back 11s to [{safe_out_idx}] {out_info['name']}...")
-            if out_channels == 2:
-                playback_data = np.column_stack((full_audio, full_audio))
+            if self._cancel_voice_test:
+                self.set_status_pill("● Voice test stopped • Ready to replay", [22, 138, 72])
             else:
-                playback_data = full_audio
-
-            sd.play(playback_data, samplerate=SAMPLE_RATE, device=safe_out_idx, extra_settings=out_extra_settings)
-
-            # Countdown playback (11s)
-            for sec in range(11, 0, -1):
-                if not self._app_running or self._cancel_voice_test:
-                    sd.stop()
-                    break
-                self.set_status_pill(f"◌ Voice Test: Playing back clean voice... ({sec}s left)", [20, 110, 200])
-                dpg.configure_item("btn_voice_test", label=f"Playing back... ({sec}s)")
-                time.sleep(1.0)
-            sd.stop()
-
-            # Phase 3: Immediate Purge
-            del full_audio
-            del playback_data
-            del processed_chunks
-            print("[VOICE TEST] Phase 3: RAM buffer purged. Zero disk clutter.")
-            self.set_status_pill("● Voice test complete • Clean audio verified", [22, 138, 72])
+                self.set_status_pill("● Voice test complete • Ready to replay", [22, 138, 72])
 
         except Exception as e:
             print(f"[VOICE TEST] Error during voice preview: {e}")
@@ -1285,6 +1417,7 @@ class DeepNoiseGUI:
                 except Exception:
                     pass
             self._is_testing_voice = False
+            self._voice_test_state = "idle"
             self._set_voice_test_button_state(True)
             if dpg.does_item_exist("btn_toggle"):
                 dpg.configure_item("btn_toggle", enabled=True)
@@ -1875,16 +2008,7 @@ class DeepNoiseGUI:
             no_scroll_with_mouse=True,
         ):
             # --- HEADER ---
-            with dpg.table(header_row=False, policy=dpg.mvTable_SizingStretchProp):
-                dpg.add_table_column(init_width_or_weight=0.74)
-                dpg.add_table_column(init_width_or_weight=0.26)
-                with dpg.table_row():
-                    with dpg.group(horizontal=True):
-                        if self.has_icon_texture:
-                            dpg.add_image("app_icon_texture", width=self.s(22), height=self.s(22))
-                            dpg.add_spacer(width=self.s(3))
-                        dpg.add_text("DEEPNOISE - AI NOISE CANCELLATION", color=[12, 20, 35], tag="header_title_text")
-                    dpg.add_text("[ STOPPED ]", tag="status_badge_text", color=[225, 45, 45])
+            dpg.add_text("[ STOPPED ]", tag="status_badge_text", color=[225, 45, 45])
 
             dpg.add_spacer(height=self.s(3))
 
@@ -2048,7 +2172,7 @@ class DeepNoiseGUI:
 
             # --- SINGLE ACTION BUTTON: START / STOP ---
             dpg.add_button(
-                label="START",
+                label="CANCEL NOISE",
                 callback=self.toggle_stream,
                 tag="btn_toggle",
                 width=-1,
@@ -2058,15 +2182,43 @@ class DeepNoiseGUI:
 
             dpg.add_spacer(height=self.s(4))
 
-            # --- HEAR MYSELF (11s VOICE PREVIEW TEST) ---
-            dpg.add_button(
-                label="Hear Myself (11s Voice Test)",
-                callback=self.start_voice_test,
-                tag="btn_voice_test",
-                width=-1,
-                height=self.s(32)
-            )
+            # --- HEAR MYSELF / VOICE PREVIEW TEST ---
+            with dpg.group(horizontal=True, tag="voice_test_btn_row"):
+                dpg.add_button(
+                    label="Hear Myself (11s Voice Test)",
+                    callback=self.start_voice_test,
+                    tag="btn_voice_test",
+                    width=-1,
+                    height=self.s(32)
+                )
+                dpg.add_button(
+                    label="Stop",
+                    callback=self.stop_voice_test,
+                    tag="btn_voice_test_stop",
+                    width=self.s(80),
+                    height=self.s(32),
+                    show=False
+                )
+                dpg.add_button(
+                    label="Replay",
+                    callback=self.replay_voice_test,
+                    tag="btn_voice_test_replay",
+                    width=self.s(80),
+                    height=self.s(32),
+                    show=False
+                )
             dpg.bind_item_theme("btn_voice_test", self.theme_voice_btn)
+            dpg.bind_item_theme("btn_voice_test_stop", self.theme_stop_btn)
+            dpg.bind_item_theme("btn_voice_test_replay", self.theme_voice_btn)
+
+            dpg.add_spacer(height=self.s(4))
+
+            self._add_toggle_row(
+                tag="chk_voice_test_ai",
+                label="Apply AI Filter to Voice Test Recording",
+                initial_value=self.voice_test_ai_enabled,
+                on_click=lambda: self._on_toggle_switch_clicked("chk_voice_test_ai")
+            )
 
             dpg.add_spacer(height=self.s(6))
 
@@ -2137,11 +2289,15 @@ class DeepNoiseGUI:
 
             # Bind specialized fonts to elements
             if self.font_header:
-                dpg.bind_item_font("header_title_text", self.font_header)
                 dpg.bind_item_font("status_badge_text", self.font_header)
             if self.font_btn:
                 dpg.bind_item_font("btn_toggle", self.font_btn)
-                dpg.bind_item_font("btn_voice_test", self.font_body if self.font_body else self.font_btn)
+                btn_font = self.font_body if self.font_body else self.font_btn
+                dpg.bind_item_font("btn_voice_test", btn_font)
+                if dpg.does_item_exist("btn_voice_test_stop"):
+                    dpg.bind_item_font("btn_voice_test_stop", btn_font)
+                if dpg.does_item_exist("btn_voice_test_replay"):
+                    dpg.bind_item_font("btn_voice_test_replay", btn_font)
             if self.font_notice:
                 dpg.bind_item_font("active_notice", self.font_notice)
             if self.font_small:
