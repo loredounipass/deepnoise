@@ -318,6 +318,7 @@ class DeepNoiseGUI:
         self._voice_test_clean_audio: Optional[np.ndarray] = None
         self._has_saved_voice_test = False
         self._voice_test_state = "idle"
+        self._voice_test_stage = "idle"
         self._finish_recording_early = False
 
         self.input_devices: List[Dict] = []
@@ -626,9 +627,7 @@ class DeepNoiseGUI:
                             )
                             self.engine.start()
                             self.is_running = True
-                            if self._ui_built and dpg.does_item_exist("status_badge_text"):
-                                dpg.set_value("status_badge_text", "[ ACTIVE ]")
-                                dpg.configure_item("status_badge_text", color=[25, 145, 75])
+                            if self._ui_built:
                                 dpg.configure_item("btn_toggle", label="STOP", enabled=True)
                                 dpg.bind_item_theme("btn_toggle", self.theme_stop_btn)
                             self.set_status_pill("● AI Filter Active • Clean Voice Routed", [22, 138, 72])
@@ -643,9 +642,7 @@ class DeepNoiseGUI:
                                 except Exception:
                                     pass
                                 self.engine = None
-                            if self._ui_built and dpg.does_item_exist("status_badge_text"):
-                                dpg.set_value("status_badge_text", "[ STOPPED ]")
-                                dpg.configure_item("status_badge_text", color=[210, 45, 45])
+                            if self._ui_built:
                                 dpg.configure_item("btn_toggle", label="CANCEL NOISE", enabled=True)
                                 dpg.bind_item_theme("btn_toggle", self.theme_start_btn)
                             self._set_voice_test_button_state(True)
@@ -753,28 +750,21 @@ class DeepNoiseGUI:
         if enabled and not self.is_vbcable_installed:
             enabled = False
         if enabled:
-            if getattr(self, '_has_saved_voice_test', False) and self._voice_test_clean_audio is not None:
-                dpg.configure_item("btn_voice_test", enabled=True, label="Record New Test", width=self.s(390))
-                dpg.bind_item_theme("btn_voice_test", self.theme_voice_btn)
-                if dpg.does_item_exist("btn_voice_test_replay"):
-                    dpg.configure_item("btn_voice_test_replay", show=True, enabled=True, width=self.s(80))
-                    dpg.bind_item_theme("btn_voice_test_replay", self.theme_voice_btn)
-                if dpg.does_item_exist("btn_voice_test_stop"):
-                    dpg.configure_item("btn_voice_test_stop", show=False)
-            else:
-                dpg.configure_item("btn_voice_test", enabled=True, label="Hear Myself (11s Voice Test)", width=-1)
-                dpg.bind_item_theme("btn_voice_test", self.theme_voice_btn)
-                if dpg.does_item_exist("btn_voice_test_replay"):
-                    dpg.configure_item("btn_voice_test_replay", show=False)
-                if dpg.does_item_exist("btn_voice_test_stop"):
-                    dpg.configure_item("btn_voice_test_stop", show=False)
+            dpg.configure_item("btn_voice_test", enabled=True, label="Hear Myself (11s Voice Test)", width=-1)
+            dpg.bind_item_theme("btn_voice_test", self.theme_voice_btn)
         else:
             dpg.configure_item("btn_voice_test", enabled=False, label="Voice Test Unavailable", width=-1)
             dpg.bind_item_theme("btn_voice_test", self.theme_voice_btn_disabled)
-            if dpg.does_item_exist("btn_voice_test_replay"):
-                dpg.configure_item("btn_voice_test_replay", show=False)
-            if dpg.does_item_exist("btn_voice_test_stop"):
-                dpg.configure_item("btn_voice_test_stop", show=False)
+
+        self._voice_test_stage = "idle"
+        if dpg.does_item_exist("btn_voice_test_replay"):
+            dpg.configure_item("btn_voice_test_replay", show=False)
+        if dpg.does_item_exist("btn_voice_test_stop"):
+            dpg.configure_item("btn_voice_test_stop", show=False)
+        if dpg.does_item_exist("chk_voice_test_ai_sw_row"):
+            dpg.configure_item("chk_voice_test_ai_sw_row", show=False)
+        if dpg.does_item_exist("voice_test_spacer_toggle"):
+            dpg.configure_item("voice_test_spacer_toggle", show=False)
 
     def _update_toggle_ui(self, tag: str, is_on: bool):
         """Refreshes the visual switch track and knob colors and position."""
@@ -837,7 +827,7 @@ class DeepNoiseGUI:
                 filter_status = "AI Filter ON" if self.voice_test_ai_enabled else "AI Filter OFF (Raw)"
                 self.set_status_pill(f"◌ Voice Test: Playing ({filter_status})...", [20, 110, 200])
 
-    def _add_toggle_row(self, tag: str, label: str, initial_value: bool, on_click):
+    def _add_toggle_row(self, tag: str, label: str, initial_value: bool, on_click, show: bool = True):
         """Builds a modern toggle switch row with responsive hit area."""
         w = self.s(36)
         h = self.s(18)
@@ -863,7 +853,7 @@ class DeepNoiseGUI:
             knob_fill = (255, 255, 255)
             txt_color = [45, 60, 80]
 
-        with dpg.group(horizontal=True, tag=f"{tag}_sw_row"):
+        with dpg.group(horizontal=True, tag=f"{tag}_sw_row", show=show):
             with dpg.drawlist(width=w, height=h, tag=dl_tag):
                 dpg.draw_rectangle((0, 0), (w, h), rounding=r, fill=bg_fill, color=bg_border, tag=bg_tag)
                 dpg.draw_circle(knob_center, knob_r, fill=knob_fill, color=knob_fill, tag=knob_tag)
@@ -991,8 +981,6 @@ class DeepNoiseGUI:
             # Lock UI immediately into Starting state (Crimson Red button)
             dpg.configure_item("btn_toggle", label="Starting...", enabled=False)
             dpg.bind_item_theme("btn_toggle", self.theme_stop_btn)
-            dpg.set_value("status_badge_text", "[ STARTING... ]")
-            dpg.configure_item("status_badge_text", color=[195, 115, 15])
             self._set_voice_test_button_state(False)
             self.set_status_pill("◌ Starting AI Filter • Routing to CABLE Output...", [195, 115, 15])
 
@@ -1052,8 +1040,6 @@ class DeepNoiseGUI:
                         time.sleep(remaining)
 
                     if success and self.is_running:
-                        dpg.set_value("status_badge_text", "[ ACTIVE ]")
-                        dpg.configure_item("status_badge_text", color=[25, 145, 75])
                         dpg.configure_item("btn_toggle", label="STOP", enabled=True)
                         dpg.bind_item_theme("btn_toggle", self.theme_stop_btn)
                         pair = getattr(self.engine, 'resolved_pair', None)
@@ -1068,8 +1054,6 @@ class DeepNoiseGUI:
                             self.set_status_pill("● AI Filter Active • Manual Output Mode", [22, 138, 72])
                         self._set_voice_test_button_state(False)
                     else:
-                        dpg.set_value("status_badge_text", "[ STOPPED ]")
-                        dpg.configure_item("status_badge_text", color=[210, 45, 45])
                         dpg.configure_item("btn_toggle", label="CANCEL NOISE", enabled=True)
                         dpg.bind_item_theme("btn_toggle", self.theme_start_btn)
                         self._set_voice_test_button_state(True)
@@ -1082,8 +1066,6 @@ class DeepNoiseGUI:
             # STOP FLOW
             # Lock UI immediately into Stopping state
             dpg.configure_item("btn_toggle", label="Stopping...", enabled=False)
-            dpg.set_value("status_badge_text", "[ STOPPING... ]")
-            dpg.configure_item("status_badge_text", color=[195, 115, 15])
             self.set_status_pill("◌ Restoring physical microphone...", [195, 115, 15])
 
             def _stop_worker():
@@ -1105,8 +1087,6 @@ class DeepNoiseGUI:
                     if remaining > 0:
                         time.sleep(remaining)
 
-                    dpg.set_value("status_badge_text", "[ STOPPED ]")
-                    dpg.configure_item("status_badge_text", color=[210, 45, 45])
                     dpg.configure_item("btn_toggle", label="CANCEL NOISE", enabled=True)
                     dpg.bind_item_theme("btn_toggle", self.theme_start_btn)
                     self._set_voice_test_button_state(True)
@@ -1116,16 +1096,27 @@ class DeepNoiseGUI:
             threading.Thread(target=_stop_worker, daemon=True).start()
 
     def start_voice_test(self, sender=None, app_data=None):
-        """Starts or controls the in-memory voice preview test."""
+        """Controls the voice test flow: Hear Myself -> Start Test -> Stop Test -> Hear Myself."""
         if self._is_testing_voice:
-            if self._voice_test_state == "recording":
-                print("[VOICE TEST] User clicked to finish recording early and listen.")
-                self._finish_recording_early = True
-            elif self._voice_test_state == "playing":
-                print("[VOICE TEST] User clicked to stop playback.")
-                self._cancel_voice_test = True
+            print("[VOICE TEST] User clicked Stop Test.")
+            self._cancel_voice_test = True
             return
 
+        # Stage 1: If idle, clicking 'Hear Myself' prepares the test:
+        # reveals the Noise Canceling toggle and changes button to 'Start Test'.
+        if getattr(self, '_voice_test_stage', 'idle') == "idle":
+            self._voice_test_stage = "prepared"
+            if dpg.does_item_exist("chk_voice_test_ai_sw_row"):
+                dpg.configure_item("chk_voice_test_ai_sw_row", show=True)
+            if dpg.does_item_exist("voice_test_spacer_toggle"):
+                dpg.configure_item("voice_test_spacer_toggle", show=True)
+            if dpg.does_item_exist("btn_voice_test"):
+                dpg.configure_item("btn_voice_test", label="Start Test", width=-1, enabled=True)
+                dpg.bind_item_theme("btn_voice_test", self.theme_voice_btn)
+            self.set_status_pill("◌ Voice Test Ready • Configure noise canceling above and click Start Test", [20, 110, 200])
+            return
+
+        # Stage 2: User clicked 'Start Test' -> Actually start recording!
         if not self.is_vbcable_installed:
             self.set_status_pill("▲ Virtual Cable required • Please install driver", [195, 115, 15])
             return
@@ -1136,11 +1127,23 @@ class DeepNoiseGUI:
             return
 
         self._is_testing_voice = True
+        self._voice_test_stage = "running"
         self._voice_test_state = "recording"
         self._cancel_voice_test = False
-        self._finish_recording_early = False
+
         if dpg.does_item_exist("btn_toggle"):
             dpg.configure_item("btn_toggle", enabled=False)
+
+        # Show the noise canceling toggle switch while test is active
+        if dpg.does_item_exist("chk_voice_test_ai_sw_row"):
+            dpg.configure_item("chk_voice_test_ai_sw_row", show=True)
+        if dpg.does_item_exist("voice_test_spacer_toggle"):
+            dpg.configure_item("voice_test_spacer_toggle", show=True)
+
+        # Configure button as Stop Test
+        if dpg.does_item_exist("btn_voice_test"):
+            dpg.configure_item("btn_voice_test", label="Stop Test (Recording... 11s)", width=-1, enabled=True)
+            dpg.bind_item_theme("btn_voice_test", self.theme_stop_btn)
 
         threading.Thread(target=self._run_voice_test_worker, daemon=True).start()
 
@@ -1148,50 +1151,18 @@ class DeepNoiseGUI:
         """Cancels/stops the voice test immediately."""
         print("[VOICE TEST] User clicked Stop.")
         self._cancel_voice_test = True
-        self._finish_recording_early = False
+        self._voice_test_stage = "idle"
+        self._set_voice_test_button_state(True)
 
     def replay_voice_test(self, sender=None, app_data=None):
         """Replays the recorded voice test using current AI filter toggle."""
-        if not getattr(self, '_has_saved_voice_test', False) or self._voice_test_raw_audio is None or self._voice_test_clean_audio is None:
+        if self.is_running or self._is_testing_voice:
             return
-        if self.is_running:
-            self.set_status_pill("▲ Stop noise cancellation first to play voice test.", [195, 115, 15])
-            return
-        if self._is_testing_voice:
-            return
-        if not self._state_lock.acquire(blocking=False):
-            return
-
-        self._is_testing_voice = True
-        self._cancel_voice_test = False
-        self._finish_recording_early = False
-        if dpg.does_item_exist("btn_toggle"):
-            dpg.configure_item("btn_toggle", enabled=False)
-
-        def _worker():
-            try:
-                self._play_voice_test_audio(self._voice_test_raw_audio, self._voice_test_clean_audio)
-                if self._cancel_voice_test:
-                    self.set_status_pill("● Voice test stopped • Ready to replay", [22, 138, 72])
-                else:
-                    self.set_status_pill("● Voice test complete • Ready to replay", [22, 138, 72])
-            except Exception as e:
-                print(f"[VOICE TEST] Replay error: {e}")
-                self.set_status_pill(f"▲ Playback error: {e}", [210, 45, 45])
-            finally:
-                self._is_testing_voice = False
-                self._voice_test_state = "idle"
-                self._set_voice_test_button_state(True)
-                if dpg.does_item_exist("btn_toggle"):
-                    dpg.configure_item("btn_toggle", enabled=True)
-                self._release_state_lock()
-
-        threading.Thread(target=_worker, daemon=True).start()
+        self.start_voice_test()
 
     def _play_voice_test_audio(self, raw_audio: np.ndarray, clean_audio: np.ndarray):
-        """Plays back recorded voice test audio with real-time AI filter toggle switching."""
+        """Plays back recorded voice test audio with real-time noise canceling toggle switching."""
         self._voice_test_state = "playing"
-        self._cancel_voice_test = False
         total_samples = min(len(raw_audio), len(clean_audio))
         if total_samples <= 0:
             return
@@ -1220,12 +1191,12 @@ class DeepNoiseGUI:
 
         total_sec = max(1, int(math.ceil(total_samples / SAMPLE_RATE)))
         if dpg.does_item_exist("btn_voice_test"):
-            dpg.configure_item("btn_voice_test", label=f"Stop Playback ({total_sec}s)", width=-1)
+            dpg.configure_item("btn_voice_test", label=f"Stop Test (Playing... {total_sec}s)", width=-1, enabled=True)
             dpg.bind_item_theme("btn_voice_test", self.theme_stop_btn)
-        if dpg.does_item_exist("btn_voice_test_stop"):
-            dpg.configure_item("btn_voice_test_stop", show=False)
-        if dpg.does_item_exist("btn_voice_test_replay"):
-            dpg.configure_item("btn_voice_test_replay", show=False)
+        if dpg.does_item_exist("chk_voice_test_ai_sw_row"):
+            dpg.configure_item("chk_voice_test_ai_sw_row", show=True)
+        if dpg.does_item_exist("voice_test_spacer_toggle"):
+            dpg.configure_item("voice_test_spacer_toggle", show=True)
 
         chunk_size = FRAME_SIZE
         pos = 0
@@ -1258,10 +1229,10 @@ class DeepNoiseGUI:
                 sec_left = max(0, int(math.ceil((total_samples - pos) / SAMPLE_RATE)))
                 if sec_left != last_sec_reported:
                     last_sec_reported = sec_left
-                    filter_status = "AI Filter ON" if getattr(self, 'voice_test_ai_enabled', True) else "AI Filter OFF (Raw)"
+                    filter_status = "Noise Canceling ON" if getattr(self, 'voice_test_ai_enabled', True) else "Noise Canceling OFF (Raw)"
                     self.set_status_pill(f"◌ Voice Test: Playing ({filter_status})... ({sec_left}s left)", [20, 110, 200])
                     if dpg.does_item_exist("btn_voice_test"):
-                        dpg.configure_item("btn_voice_test", label=f"Stop Playback ({sec_left}s)")
+                        dpg.configure_item("btn_voice_test", label=f"Stop Test (Playing... {sec_left}s)")
 
     def _run_voice_test_worker(self):
         """
@@ -1339,14 +1310,6 @@ class DeepNoiseGUI:
             print(f"[VOICE TEST] Phase 1: Recording from [{safe_input_idx}] {in_info['name']}...")
             self._voice_test_state = "recording"
 
-            if dpg.does_item_exist("btn_voice_test"):
-                dpg.configure_item("btn_voice_test", label="Listen Now (11s)", width=self.s(390))
-                dpg.bind_item_theme("btn_voice_test", self.theme_voice_btn)
-            if dpg.does_item_exist("btn_voice_test_stop"):
-                dpg.configure_item("btn_voice_test_stop", show=True, label="Stop", width=self.s(80))
-            if dpg.does_item_exist("btn_voice_test_replay"):
-                dpg.configure_item("btn_voice_test_replay", show=False)
-
             with sd.InputStream(
                 samplerate=SAMPLE_RATE,
                 blocksize=chunk_size,
@@ -1356,7 +1319,7 @@ class DeepNoiseGUI:
                 extra_settings=in_extra_settings,
             ) as stream:
                 for chunk_idx in range(total_chunks):
-                    if not self._app_running or self._cancel_voice_test or self._finish_recording_early:
+                    if not self._app_running or self._cancel_voice_test:
                         break
                     indata, _ = stream.read(chunk_size)
                     if indata.ndim > 1 and indata.shape[1] >= 2:
@@ -1386,7 +1349,7 @@ class DeepNoiseGUI:
                         sec_left = 11 - (chunk_idx // 100)
                         self.set_status_pill(f"◌ Voice Test: Recording to RAM... ({sec_left}s left)", [20, 110, 200])
                         if dpg.does_item_exist("btn_voice_test"):
-                            dpg.configure_item("btn_voice_test", label=f"Listen Now ({sec_left}s)")
+                            dpg.configure_item("btn_voice_test", label=f"Stop Test (Recording... {sec_left}s)")
 
             if not self._app_running or self._cancel_voice_test or len(clean_chunks) < 30:
                 print("[VOICE TEST] Recording stopped or cancelled.")
@@ -1403,9 +1366,9 @@ class DeepNoiseGUI:
             self._play_voice_test_audio(raw_audio, clean_audio)
 
             if self._cancel_voice_test:
-                self.set_status_pill("● Voice test stopped • Ready to replay", [22, 138, 72])
+                self.set_status_pill("● Voice test stopped", [22, 138, 72])
             else:
-                self.set_status_pill("● Voice test complete • Ready to replay", [22, 138, 72])
+                self.set_status_pill("● Voice test complete", [22, 138, 72])
 
         except Exception as e:
             print(f"[VOICE TEST] Error during voice preview: {e}")
@@ -1418,6 +1381,7 @@ class DeepNoiseGUI:
                     pass
             self._is_testing_voice = False
             self._voice_test_state = "idle"
+            self._voice_test_stage = "idle"
             self._set_voice_test_button_state(True)
             if dpg.does_item_exist("btn_toggle"):
                 dpg.configure_item("btn_toggle", enabled=True)
@@ -1535,8 +1499,10 @@ class DeepNoiseGUI:
                 vp_w = dpg.get_viewport_client_width()
                 vp_h = dpg.get_viewport_client_height()
                 w = self.s(470)
-                h = self.s(550)
+                h = self.s(540)
                 dpg.set_item_pos("modal_how_to_use", [max(0, (vp_w - w) // 2), max(0, (vp_h - h) // 2)])
+                if dpg.does_item_exist("how_to_use_scroll_area"):
+                    dpg.set_y_scroll("how_to_use_scroll_area", 0.0)
             except Exception:
                 pass
             dpg.show_item("modal_how_to_use")
@@ -2008,9 +1974,7 @@ class DeepNoiseGUI:
             no_scroll_with_mouse=True,
         ):
             # --- HEADER ---
-            dpg.add_text("[ STOPPED ]", tag="status_badge_text", color=[225, 45, 45])
-
-            dpg.add_spacer(height=self.s(3))
+            dpg.add_spacer(height=self.s(2))
 
             # --- VB-CABLE STATUS CARD ---
             with dpg.child_window(tag="status_card", width=-1, height=self.s(44), border=True, no_scrollbar=True):
@@ -2183,41 +2147,23 @@ class DeepNoiseGUI:
             dpg.add_spacer(height=self.s(4))
 
             # --- HEAR MYSELF / VOICE PREVIEW TEST ---
-            with dpg.group(horizontal=True, tag="voice_test_btn_row"):
-                dpg.add_button(
-                    label="Hear Myself (11s Voice Test)",
-                    callback=self.start_voice_test,
-                    tag="btn_voice_test",
-                    width=-1,
-                    height=self.s(32)
-                )
-                dpg.add_button(
-                    label="Stop",
-                    callback=self.stop_voice_test,
-                    tag="btn_voice_test_stop",
-                    width=self.s(80),
-                    height=self.s(32),
-                    show=False
-                )
-                dpg.add_button(
-                    label="Replay",
-                    callback=self.replay_voice_test,
-                    tag="btn_voice_test_replay",
-                    width=self.s(80),
-                    height=self.s(32),
-                    show=False
-                )
+            dpg.add_button(
+                label="Hear Myself (11s Voice Test)",
+                callback=self.start_voice_test,
+                tag="btn_voice_test",
+                width=-1,
+                height=self.s(32)
+            )
             dpg.bind_item_theme("btn_voice_test", self.theme_voice_btn)
-            dpg.bind_item_theme("btn_voice_test_stop", self.theme_stop_btn)
-            dpg.bind_item_theme("btn_voice_test_replay", self.theme_voice_btn)
 
-            dpg.add_spacer(height=self.s(4))
+            dpg.add_spacer(height=self.s(4), tag="voice_test_spacer_toggle", show=False)
 
             self._add_toggle_row(
                 tag="chk_voice_test_ai",
-                label="Apply AI Filter to Voice Test Recording",
+                label="Apply Noise Canceling to Voice Test Recording",
                 initial_value=self.voice_test_ai_enabled,
-                on_click=lambda: self._on_toggle_switch_clicked("chk_voice_test_ai")
+                on_click=lambda: self._on_toggle_switch_clicked("chk_voice_test_ai"),
+                show=False,
             )
 
             dpg.add_spacer(height=self.s(6))
@@ -2288,8 +2234,6 @@ class DeepNoiseGUI:
 
 
             # Bind specialized fonts to elements
-            if self.font_header:
-                dpg.bind_item_font("status_badge_text", self.font_header)
             if self.font_btn:
                 dpg.bind_item_font("btn_toggle", self.font_btn)
                 btn_font = self.font_body if self.font_body else self.font_btn
@@ -2376,7 +2320,7 @@ class DeepNoiseGUI:
 
             # --- MODAL: HOW TO USE DEEPNOISE ---
             guide_w = self.s(470)
-            guide_h = self.s(550)
+            guide_h = self.s(540)
             guide_x = max(0, (self.s(520) - guide_w) // 2)
             guide_y = max(0, (self.s(652) - guide_h) // 2)
             with dpg.window(
@@ -2394,10 +2338,12 @@ class DeepNoiseGUI:
                 with dpg.child_window(
                     tag="how_to_use_scroll_area",
                     width=-1,
-                    height=guide_h - self.s(85),
+                    height=-1,
                     border=False,
                     no_scrollbar=False,
                 ):
+                    dpg.add_spacer(height=self.s(6))
+
                     # 1. Microphone Input
                     dpg.add_text("1. Microphone Input", color=[20, 105, 215], tag="doc_title_1")
                     dpg.add_text(
@@ -2405,7 +2351,7 @@ class DeepNoiseGUI:
                         "DeepNoise interfaces directly with Windows CoreAudio / WASAPI at 48kHz with ultra-low latency. "
                         "Switching microphones reconfigures the audio pipeline in real time.",
                         color=[45, 55, 72],
-                        wrap=self.s(430)
+                        wrap=self.s(390)
                     )
                     dpg.add_spacer(height=self.s(4))
                     dpg.add_separator()
@@ -2418,7 +2364,7 @@ class DeepNoiseGUI:
                         "Ideal for low-gain headsets or distant laptop microphones. "
                         "Ensures the AI noise model receives an optimal signal level without audio clipping.",
                         color=[45, 55, 72],
-                        wrap=self.s(430)
+                        wrap=self.s(390)
                     )
                     dpg.add_spacer(height=self.s(4))
                     dpg.add_separator()
@@ -2431,7 +2377,7 @@ class DeepNoiseGUI:
                         "- Higher values (0.70 - 0.95): Closes the gate more aggressively; best for noisy environments with loud mechanical keyboards or background chatter.\n"
                         "- Lower values (0.20 - 0.40): Keeps the gate sensitive for quiet speech, whispering, and nuanced vocals.",
                         color=[45, 55, 72],
-                        wrap=self.s(430)
+                        wrap=self.s(390)
                     )
                     dpg.add_spacer(height=self.s(4))
                     dpg.add_separator()
@@ -2444,7 +2390,7 @@ class DeepNoiseGUI:
                         "DeepNoise sets Windows Default Recording and Communication device to 'CABLE Output'. "
                         "When stopped or closed, your original physical microphone is restored instantly with zero app restarts.",
                         color=[45, 55, 72],
-                        wrap=self.s(430)
+                        wrap=self.s(390)
                     )
                     dpg.add_spacer(height=self.s(4))
                     dpg.add_separator()
@@ -2457,7 +2403,7 @@ class DeepNoiseGUI:
                         "Extends vocal hangover sustain from 320ms to 800ms and bypasses speech suppression "
                         "to preserve natural acoustic resonance, sustained notes, and musical dynamics.",
                         color=[45, 55, 72],
-                        wrap=self.s(430)
+                        wrap=self.s(390)
                     )
                     dpg.add_spacer(height=self.s(4))
                     dpg.add_separator()
@@ -2470,7 +2416,7 @@ class DeepNoiseGUI:
                         "Launches minimized to the System Tray on boot so your microphone is always clean "
                         "and ready, consuming near-zero idle CPU.",
                         color=[45, 55, 72],
-                        wrap=self.s(430)
+                        wrap=self.s(390)
                     )
                     dpg.add_spacer(height=self.s(4))
                     dpg.add_separator()
@@ -2483,7 +2429,7 @@ class DeepNoiseGUI:
                         "Executes high-pass filtering (80Hz), RNNoise deep neural network inference (<10ms latency), "
                         "transient suppression, and adaptive gating. Click again to stop and restore physical mic.",
                         color=[45, 55, 72],
-                        wrap=self.s(430)
+                        wrap=self.s(390)
                     )
                     dpg.add_spacer(height=self.s(4))
                     dpg.add_separator()
@@ -2494,11 +2440,11 @@ class DeepNoiseGUI:
                     dpg.add_text(
                         "Instant voice preview and A/B filter verification studio:\n"
                         "- Zero Disk Usage: Audio is stored strictly in RAM.\n"
-                        "- Full Stop Controls: Stop recording early with 'Listen Now' or stop anytime with 'Stop'.\n"
-                        "- Live AI Filter Toggle: Flip the 'Apply AI Filter' switch while playing to hear live comparison between raw background noise and crystal-clear voice.\n"
-                        "- Replay: Re-listen to your recording anytime without re-recording.",
+                        "- 2-Step Flow: Click 'Hear Myself' to reveal the Noise Canceling toggle and 'Start Test'. Click 'Start Test' to begin.\n"
+                        "- Live Noise Canceling Toggle: Flip the switch while playing to hear live comparison between raw background noise and crystal-clear voice.\n"
+                        "- Instant Stop: Stop anytime during test with 'Stop Test'.",
                         color=[45, 55, 72],
-                        wrap=self.s(430)
+                        wrap=self.s(390)
                     )
                     dpg.add_spacer(height=self.s(4))
                     dpg.add_separator()
@@ -2511,20 +2457,24 @@ class DeepNoiseGUI:
                         "go to its in-game audio settings and explicitly set:\n"
                         "Microphone / Input -> CABLE Output (VB-Audio Virtual Cable)",
                         color=[45, 55, 72],
-                        wrap=self.s(430)
+                        wrap=self.s(390)
                     )
-                    dpg.add_spacer(height=self.s(6))
 
-                dpg.add_spacer(height=self.s(4))
-                with dpg.group(horizontal=True):
-                    dpg.add_spacer(width=(guide_w - self.s(140)) // 2 - self.s(16))
-                    dpg.add_button(
-                        label="Got It",
-                        callback=lambda: dpg.hide_item("modal_how_to_use"),
-                        tag="btn_how_to_use_ok",
-                        width=self.s(140),
-                        height=self.s(32)
-                    )
+                    dpg.add_spacer(height=self.s(14))
+
+                    # Centered "Got It" button inside scroll area at the end of the documentation
+                    with dpg.group(horizontal=True):
+                        dpg.add_spacer(width=(guide_w - self.s(160)) // 2 - self.s(18))
+                        dpg.add_button(
+                            label="Got It",
+                            callback=lambda: dpg.hide_item("modal_how_to_use"),
+                            tag="btn_how_to_use_ok",
+                            width=self.s(160),
+                            height=self.s(34)
+                        )
+
+                    dpg.add_spacer(height=self.s(18))
+
             dpg.bind_item_theme("modal_how_to_use", theme_modal)
             dpg.bind_item_theme("btn_how_to_use_ok", self.theme_voice_btn)
 
