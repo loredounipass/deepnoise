@@ -15,6 +15,8 @@ datas = [
     (os.path.join(project_root, "deepnoise.ico"), "."),
     (os.path.join(project_root, "tiktok.avif"), "."),
     (os.path.join(project_root, "instagram.webp"), "."),
+    (os.path.join(project_root, "github.jfif"), "."),
+    (os.path.join(project_root, "telegram.jpg"), "."),
     (os.path.join(project_root, "CHANGELOG.md"), "."),
     (os.path.join(project_root, "config.json"), "."),
 ]
@@ -31,6 +33,7 @@ hiddenimports = [
     "miniaudio",
     "_miniaudio",
     "src.router",
+    "src.UI",
     "src.config_migration_v126",
     "src.host_api_resolver",
     "src.cli_cleaner",
