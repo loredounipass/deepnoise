@@ -111,11 +111,11 @@ class UIComponentsMixin:
                 knob_fill = (255, 255, 255)
                 txt_color = [15, 23, 42]
             else:
-                bg_fill = (218, 226, 238)
-                bg_border = (195, 206, 220)
+                bg_fill = (200, 212, 226)
+                bg_border = (175, 188, 204)
                 knob_center = (r, r)
                 knob_fill = (255, 255, 255)
-                txt_color = [45, 60, 80]
+                txt_color = [35, 48, 65]
 
             dpg.configure_item(bg_tag, fill=bg_fill, color=bg_border)
             dpg.configure_item(knob_tag, center=knob_center, fill=knob_fill, color=knob_fill)
@@ -144,11 +144,11 @@ class UIComponentsMixin:
             knob_fill = (255, 255, 255)
             txt_color = [15, 23, 42]
         else:
-            bg_fill = (218, 226, 238)
-            bg_border = (195, 206, 220)
+            bg_fill = (200, 212, 226)
+            bg_border = (175, 188, 204)
             knob_center = (r, r)
             knob_fill = (255, 255, 255)
-            txt_color = [45, 60, 80]
+            txt_color = [35, 48, 65]
 
         with dpg.group(horizontal=True, tag=f"{tag}_sw_row", show=show):
             with dpg.drawlist(width=w, height=h, tag=dl_tag):

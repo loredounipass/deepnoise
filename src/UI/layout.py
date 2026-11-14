@@ -451,7 +451,8 @@ class UILayoutMixin:
             x_pos=x_pos,
             y_pos=y_pos,
             resizable=False,
-            decorated=True
+            decorated=True,
+            clear_color=(224, 230, 238, 255),
         )
         dpg.setup_dearpygui()
         dpg.show_viewport()

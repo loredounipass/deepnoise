@@ -152,16 +152,16 @@ def apply_dwm_title_bar(hwnd: int):
         if dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(false_val), ctypes.sizeof(false_val)) != 0:
             dwmapi.DwmSetWindowAttribute(hwnd, 19, ctypes.byref(false_val), ctypes.sizeof(false_val))
 
-        # DWMWA_CAPTION_COLOR: 35 (Win11 COLORREF 0x00BBGGRR -> Pure white 0x00FFFFFF)
-        caption_color = ctypes.c_int(0x00FFFFFF)
+        # DWMWA_CAPTION_COLOR: 35 (Win11 COLORREF 0x00BBGGRR -> Smoky cool-grey liquid glass 0x00EEE6E0)
+        caption_color = ctypes.c_int(0x00EEE6E0)
         dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(caption_color), ctypes.sizeof(caption_color))
 
         # DWMWA_TEXT_COLOR: 36 (Win11 COLORREF dark text 0x002B2018 -> RGB(24, 32, 43))
         text_color = ctypes.c_int(0x002B2018)
         dwmapi.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(text_color), ctypes.sizeof(text_color))
 
-        # DWMWA_BORDER_COLOR: 34 (Win11 COLORREF RGB(220, 226, 235) is 0x00EBE2DC)
-        border_color = ctypes.c_int(0x00EBE2DC)
+        # DWMWA_BORDER_COLOR: 34 (Win11 COLORREF RGB(182, 196, 214) is 0x00D6C4B6)
+        border_color = ctypes.c_int(0x00D6C4B6)
         dwmapi.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(border_color), ctypes.sizeof(border_color))
     except Exception as e:
         print(f"[WARN] Failed to apply DWM title bar styling: {e}")
@@ -219,14 +219,14 @@ class WindowHookMixin:
         try:
             ex_style = user32.GetWindowLongW(self._hwnd, GWL_EXSTYLE)
             user32.SetWindowLongW(self._hwnd, GWL_EXSTYLE, ex_style | WS_EX_LAYERED)
-            # Alpha 242 (~95% opacity): subtle glass translucency while keeping every text glyph razor-sharp
-            user32.SetLayeredWindowAttributes(self._hwnd, 0, 242, LWA_ALPHA)
+            # Alpha 248 (~97.3% opacity): rich opaque liquid glass while preserving subtle frosted refraction
+            user32.SetLayeredWindowAttributes(self._hwnd, 0, 248, LWA_ALPHA)
 
-            # Apply Windows DWM Blur Behind accent policy
+            # Apply Windows DWM Blur Behind accent policy with cool-grey frosted tint
             accent = ACCENT_POLICY()
             accent.AccentState = 3  # ACCENT_ENABLE_BLURBEHIND
             accent.AccentFlags = 2
-            accent.GradientColor = 0xD8FFFFFF  # Frosted crystal white tint
+            accent.GradientColor = 0xD8EEE6E0  # Smoky cool-grey frosted liquid glass tint
 
             data = WINDOWCOMPOSITIONATTRIBDATA()
             data.Attrib = 19  # WCA_ACCENT_POLICY
