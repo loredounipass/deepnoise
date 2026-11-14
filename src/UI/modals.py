@@ -94,8 +94,9 @@ class ModalsMixin:
             try:
                 vp_w = dpg.get_viewport_client_width()
                 vp_h = dpg.get_viewport_client_height()
-                w = self.s(450)
-                h = self.s(240)
+                w = min(self.s(450), vp_w - self.s(20))
+                h = min(self.s(240), vp_h - self.s(20))
+                dpg.configure_item("modal_vbcable", width=w, height=h)
                 dpg.set_item_pos("modal_vbcable", [max(0, (vp_w - w) // 2), max(0, (vp_h - h) // 2)])
             except Exception:
                 pass
@@ -107,8 +108,9 @@ class ModalsMixin:
             try:
                 vp_w = dpg.get_viewport_client_width()
                 vp_h = dpg.get_viewport_client_height()
-                w = self.s(470)
-                h = self.s(540)
+                w = min(self.s(470), vp_w - self.s(20))
+                h = min(self.s(540), vp_h - self.s(20))
+                dpg.configure_item("modal_how_to_use", width=w, height=h)
                 dpg.set_item_pos("modal_how_to_use", [max(0, (vp_w - w) // 2), max(0, (vp_h - h) // 2)])
                 if dpg.does_item_exist("how_to_use_scroll_area"):
                     dpg.set_y_scroll("how_to_use_scroll_area", 0.0)
@@ -119,10 +121,12 @@ class ModalsMixin:
     def _build_modals(self):
         """Builds VB-Cable install modal and How to Use documentation modal."""
         # --- MODAL: VB-CABLE SETUP ---
-        modal_w = self.s(450)
-        modal_h = self.s(240)
-        modal_x = max(0, (self.s(520) - modal_w) // 2)
-        modal_y = max(0, (self.s(652) - modal_h) // 2)
+        base_vp_w = self.s(520)
+        base_vp_h = self.s(652)
+        modal_w = min(self.s(450), base_vp_w - self.s(20))
+        modal_h = min(self.s(240), base_vp_h - self.s(20))
+        modal_x = max(0, (base_vp_w - modal_w) // 2)
+        modal_y = max(0, (base_vp_h - modal_h) // 2)
         with dpg.window(
             label="Virtual Audio Cable Setup",
             modal=True,
@@ -178,10 +182,10 @@ class ModalsMixin:
         dpg.bind_item_theme("btn_install_done", self.theme_voice_btn)
 
         # --- MODAL: HOW TO USE DEEPNOISE ---
-        guide_w = self.s(470)
-        guide_h = self.s(540)
-        guide_x = max(0, (self.s(520) - guide_w) // 2)
-        guide_y = max(0, (self.s(652) - guide_h) // 2)
+        guide_w = min(self.s(470), base_vp_w - self.s(20))
+        guide_h = min(self.s(540), base_vp_h - self.s(20))
+        guide_x = max(0, (base_vp_w - guide_w) // 2)
+        guide_y = max(0, (base_vp_h - guide_h) // 2)
         with dpg.window(
             label="DeepNoise Documentation & User Guide",
             modal=True,

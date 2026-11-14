@@ -63,13 +63,16 @@ class UILayoutMixin:
 
     def _build_main_layout(self):
         """Constructs the primary DeepNoise application window and its controls."""
+        # Enable vertical scrollbar only when content overflows the available
+        # screen height (e.g. small laptops at high DPI scaling).
+        needs_scroll = getattr(self, "_viewport_needs_scroll", False)
         with dpg.window(
             tag="main_window",
             no_title_bar=True,
             no_resize=True,
             no_move=True,
-            no_scrollbar=True,
-            no_scroll_with_mouse=True,
+            no_scrollbar=not needs_scroll,
+            no_scroll_with_mouse=not needs_scroll,
         ):
             # --- HEADER ---
             dpg.add_spacer(height=self.s(2))
@@ -122,7 +125,7 @@ class UILayoutMixin:
                 tag="input_combo",
                 width=-1
             )
-            dpg.add_text("", tag="input_selection_hint", wrap=self.s(360), color=[195, 115, 15], show=False)
+            dpg.add_text("", tag="input_selection_hint", wrap=self.s(490), color=[195, 115, 15], show=False)
 
             dpg.add_spacer(height=self.s(4))
 
@@ -402,10 +405,20 @@ class UILayoutMixin:
             # Initialize boost button states
             self._update_boost_buttons_ui()
 
-    def _setup_viewport(self):
-        """Creates and centers the DearPyGui viewport on active monitor work area."""
-        vp_w = self.s(520)
-        vp_h = self.s(652)
+    def _pre_check_screen_fit(self):
+        """Pre-check whether the desired viewport height fits the active monitor work area.
+        Sets _viewport_needs_scroll flag before _build_main_layout is called."""
+        _, _, _, work_h = self._get_work_area()
+        margin_y = self.s(12)
+        desired_h = self.s(652)
+        max_h = max(self.s(400), work_h - margin_y * 2)
+        self._viewport_needs_scroll = (desired_h > max_h)
+        if self._viewport_needs_scroll:
+            print(f"[GUI] Small screen detected: work area height {work_h}px, "
+                  f"desired {desired_h}px — scrollbar will be enabled")
+
+    def _get_work_area(self):
+        """Queries the active monitor work area (excludes taskbar). Returns (x, y, w, h)."""
         try:
             class MONITORINFO(ctypes.Structure):
                 _fields_ = [
@@ -420,27 +433,61 @@ class UILayoutMixin:
             hmon = user32.MonitorFromPoint(cursor_pos, MONITOR_DEFAULTTONEAREST)
             mi = MONITORINFO()
             mi.cbSize = ctypes.sizeof(MONITORINFO)
-            margin_x = self.s(16)
-            margin_y = self.s(12)
             if hmon and user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
-                x_pos = max(mi.rcWork.left, mi.rcWork.right - vp_w - margin_x)
-                y_pos = max(mi.rcWork.top, mi.rcWork.bottom - vp_h - margin_y)
-            else:
-                work_rect = wintypes.RECT()
-                user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(work_rect), 0)
-                x_pos = max(work_rect.left, work_rect.right - vp_w - margin_x)
-                y_pos = max(work_rect.top, work_rect.bottom - vp_h - margin_y)
+                return (
+                    mi.rcWork.left,
+                    mi.rcWork.top,
+                    mi.rcWork.right - mi.rcWork.left,
+                    mi.rcWork.bottom - mi.rcWork.top,
+                )
         except Exception:
-            try:
-                screen_w = user32.GetSystemMetrics(0) or 1920
-                screen_h = user32.GetSystemMetrics(1) or 1080
-            except Exception:
-                screen_w = 1920
-                screen_h = 1080
-            margin_x = self.s(16)
-            margin_y = self.s(12)
-            x_pos = max(0, screen_w - vp_w - margin_x)
-            y_pos = max(0, screen_h - vp_h - margin_y)
+            pass
+        # Fallback: SystemParametersInfo SPI_GETWORKAREA
+        try:
+            work_rect = wintypes.RECT()
+            user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(work_rect), 0)
+            return (
+                work_rect.left,
+                work_rect.top,
+                work_rect.right - work_rect.left,
+                work_rect.bottom - work_rect.top,
+            )
+        except Exception:
+            pass
+        # Last resort: raw screen metrics
+        try:
+            sw = user32.GetSystemMetrics(0) or 1920
+            sh = user32.GetSystemMetrics(1) or 1080
+            return (0, 0, sw, sh)
+        except Exception:
+            return (0, 0, 1920, 1080)
+
+    def _setup_viewport(self):
+        """Creates and positions the DearPyGui viewport, clamped to the active monitor work area."""
+        work_x, work_y, work_w, work_h = self._get_work_area()
+        margin_x = self.s(16)
+        margin_y = self.s(12)
+
+        # Desired base dimensions (scaled by DPI)
+        desired_w = self.s(520)
+        desired_h = self.s(652)
+
+        # Clamp to available work area so the window is always fully visible
+        max_w = max(self.s(380), work_w - margin_x * 2)
+        max_h = max(self.s(400), work_h - margin_y * 2)
+        vp_w = min(desired_w, max_w)
+        vp_h = min(desired_h, max_h)
+
+        # Flag for the main layout: if we had to shrink, enable scrollbar
+        self._viewport_needs_scroll = (vp_h < desired_h)
+        self._work_area = (work_x, work_y, work_w, work_h)
+
+        if self._viewport_needs_scroll:
+            print(f"[GUI] Screen constrained: viewport {vp_w}x{vp_h} (desired {desired_w}x{desired_h}), scroll enabled")
+
+        # Position: bottom-right of work area with margin
+        x_pos = max(work_x, work_x + work_w - vp_w - margin_x)
+        y_pos = max(work_y, work_y + work_h - vp_h - margin_y)
 
         dpg.create_viewport(
             title="DeepNoise - AI Noise Cancellation",
@@ -466,13 +513,19 @@ class UILayoutMixin:
             rect_max = dpg.get_item_rect_max("footer_sponsor_row")
             diff = dpg.get_viewport_height() - dpg.get_viewport_client_height()
             auto_fit_h = int(rect_max[1] + self.s(26)) + diff
+            # Clamp auto-fit height to the available work area
+            auto_fit_h = min(auto_fit_h, max_h)
             if abs(auto_fit_h - dpg.get_viewport_height()) > 2:
                 dpg.set_viewport_height(auto_fit_h)
+                # If we clamped and content is taller, enable scrolling dynamically
+                if auto_fit_h >= max_h:
+                    self._viewport_needs_scroll = True
+                    dpg.configure_item("main_window", no_scrollbar=False, no_scroll_with_mouse=False)
             dpg.render_dearpygui_frame()
         except Exception:
             pass
 
-        # Synchronous bottom-right window placement on active monitor work area (taskbar-aware)
+        # Re-query actual window size and reposition to bottom-right of work area
         try:
             hwnd = user32.FindWindowW(None, "DeepNoise - AI Noise Cancellation")
             if hwnd:
@@ -481,15 +534,37 @@ class UILayoutMixin:
                 user32.GetWindowRect(hwnd, ctypes.byref(rect))
                 win_w = rect.right - rect.left
                 win_h = rect.bottom - rect.top
+
+                # Ensure the window fits entirely within the work area
+                if win_h > work_h - margin_y:
+                    win_h = work_h - margin_y
+                    user32.SetWindowPos(hwnd, 0, 0, 0, win_w, win_h,
+                                        0x0002 | 0x0004)  # SWP_NOMOVE | SWP_NOZORDER
+                    dpg.set_viewport_height(win_h)
+                    self._viewport_needs_scroll = True
+                    dpg.configure_item("main_window", no_scrollbar=False, no_scroll_with_mouse=False)
+
+                # Final position: bottom-right, fully inside work area
+                class MONITORINFO(ctypes.Structure):
+                    _fields_ = [
+                        ("cbSize", wintypes.DWORD),
+                        ("rcMonitor", wintypes.RECT),
+                        ("rcWork", wintypes.RECT),
+                        ("dwFlags", wintypes.DWORD),
+                    ]
                 MONITOR_DEFAULTTONEAREST = 2
                 hmon = user32.MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
                 mi = MONITORINFO()
                 mi.cbSize = ctypes.sizeof(MONITORINFO)
                 if hmon and user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
-                    margin_x = self.s(16)
-                    margin_y = self.s(12)
+                    # Re-read actual window rect after possible resize
+                    user32.GetWindowRect(hwnd, ctypes.byref(rect))
+                    win_w = rect.right - rect.left
+                    win_h = rect.bottom - rect.top
                     target_x = max(mi.rcWork.left, mi.rcWork.right - win_w - margin_x)
                     target_y = max(mi.rcWork.top, mi.rcWork.bottom - win_h - margin_y)
+                    # Ensure top edge is not above work area
+                    target_y = max(mi.rcWork.top, target_y)
                     user32.SetWindowPos(hwnd, 0, target_x, target_y, 0, 0, 0x0001 | 0x0004)  # SWP_NOSIZE | SWP_NOZORDER
                     self._fixed_x = target_x
                     self._fixed_y = target_y

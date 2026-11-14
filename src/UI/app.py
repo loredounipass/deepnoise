@@ -125,6 +125,10 @@ class DeepNoiseGUI(
         dpg.create_context()
         self._ui_built = True
 
+        # Pre-compute whether the screen is too small for the full layout
+        # so _build_main_layout can enable scrollbar if needed
+        self._pre_check_screen_fit()
+
         self._load_textures()
         self._setup_fonts()
         self._setup_themes()
