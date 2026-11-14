@@ -14,7 +14,7 @@ VB-CABLE (Audio Device driver)
 
 Programmed by V.Burel / JS-Loezic
 
-Copyrights V.Burel©2010-2015 All rights reserved.
+Copyrights V.BurelÂ©2010-2015 All rights reserved.
 
 VB-CABLE is an Audio Driver working as virtual audio cable.
 All signals sent to the device output is going on the device input.

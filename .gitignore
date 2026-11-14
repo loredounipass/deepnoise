@@ -38,6 +38,10 @@ sound-sample/
 # Logs
 *.log
 
+# Release artifacts
+*.rar
+
+
 # Editor & OS artifacts
 .vscode/
 .idea/

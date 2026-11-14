@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.4.0] - 2026-11-14
+
+- **UI Architecture Modularization (`src.UI` Package)**:
+  - Decomposed the monolithic 2600-line `src/gui.py` into specialized decoupled mixins: `app`, `audio_controller`, `voice_test`, `layout`, `themes`, `win32_window`, `components`, `modals`, and `assets`.
+  - Retained full backwards compatibility in `src/gui.py` as an ultra-lightweight facade module.
+- **Apple Liquid Glass Frosted Aesthetic**:
+  - Implemented translucent smoky cool-grey liquid glass aesthetic with crisp specular border reflections.
+  - Succeeded in eliminating black viewport border artifacts via matching `clear_color`.
+  - Integrated high-DPI Bundled Inter typography and Per-Monitor V2 DPI awareness.
+- **Live A/B Voice Test Studio**:
+  - In-RAM 11-second audio recorder with immediate A/B preview playback.
+  - Interactive noise cancellation toggle to switch AI filtering on/off during playback.
+- **High-Resolution Mascot Assets & Social Integration**:
+  - Generated and bundled official 1024x1024 mascot logo, 512x512 RGBA PNG, and multi-resolution Windows ICO (16x16 to 256x256).
+  - Added borderless social link buttons with custom antialiased icons for GitHub, Telegram Support, TikTok, and Instagram.
+
+---
+
 ## [1.3.1] - 2026-10-15
 
 - **Windows CoreAudio PnP Hardware Bus Auto-Detection (`PKEY_Device_EnumeratorName`)**:
