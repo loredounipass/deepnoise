@@ -774,24 +774,26 @@ class SmartMicRouter:
                 self.is_swapped = True
                 logger.info(f"Successfully swapped default microphone to: {verify_name} ({verify_guid})")
 
-                # 4. Chrome browser routing — update Chrome's internal mic preference
+                # 4. Browser routing — update Chrome/Edge/Brave mic preferences
                 try:
-                    from src.chrome_router import chrome_swap_to_cable, is_chrome_running
+                    from src.chrome_router import chrome_swap_to_cable, get_running_browsers
                     updated, total = chrome_swap_to_cable(cable_guid)
                     if total > 0:
-                        chrome_note = " (Chrome restart needed)" if is_chrome_running() else ""
-                        logger.info(f"Chrome routing: Updated {updated}/{total} profiles{chrome_note}")
+                        running = get_running_browsers()
+                        note = f" (restart needed: {', '.join(running)})" if running else ""
+                        logger.info(f"Browser routing: Updated {updated}/{total} profiles{note}")
                 except ImportError:
                     try:
-                        from chrome_router import chrome_swap_to_cable, is_chrome_running
+                        from chrome_router import chrome_swap_to_cable, get_running_browsers
                         updated, total = chrome_swap_to_cable(cable_guid)
                         if total > 0:
-                            chrome_note = " (Chrome restart needed)" if is_chrome_running() else ""
-                            logger.info(f"Chrome routing: Updated {updated}/{total} profiles{chrome_note}")
+                            running = get_running_browsers()
+                            note = f" (restart needed: {', '.join(running)})" if running else ""
+                            logger.info(f"Browser routing: Updated {updated}/{total} profiles{note}")
                     except Exception as e:
-                        logger.debug(f"Chrome routing not available: {e}")
+                        logger.debug(f"Browser routing not available: {e}")
                 except Exception as e:
-                    logger.debug(f"Chrome routing failed (non-critical): {e}")
+                    logger.debug(f"Browser routing failed (non-critical): {e}")
 
                 return True
 
