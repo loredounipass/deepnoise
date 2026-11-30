@@ -775,21 +775,25 @@ class SmartMicRouter:
                 logger.info(f"Successfully swapped default microphone to: {verify_name} ({verify_guid})")
 
                 # 4. Browser routing — update Chrome/Edge/Brave mic preferences
+                #    and restart running browsers so changes take effect immediately
                 try:
-                    from src.chrome_router import chrome_swap_to_cable, get_running_browsers
+                    from src.chrome_router import chrome_swap_to_cable, restart_browsers_for_routing
                     updated, total = chrome_swap_to_cable(cable_guid)
                     if total > 0:
-                        running = get_running_browsers()
-                        note = f" (restart needed: {', '.join(running)})" if running else ""
-                        logger.info(f"Browser routing: Updated {updated}/{total} profiles{note}")
+                        logger.info(f"Browser routing: Updated {updated}/{total} profiles")
+                    # Restart any running browsers so they reload with CABLE Output
+                    restarted, attempted = restart_browsers_for_routing(cable_guid)
+                    if attempted > 0:
+                        logger.info(f"Browser routing: Restarted {restarted}/{attempted} running browsers")
                 except ImportError:
                     try:
-                        from chrome_router import chrome_swap_to_cable, get_running_browsers
+                        from chrome_router import chrome_swap_to_cable, restart_browsers_for_routing
                         updated, total = chrome_swap_to_cable(cable_guid)
                         if total > 0:
-                            running = get_running_browsers()
-                            note = f" (restart needed: {', '.join(running)})" if running else ""
-                            logger.info(f"Browser routing: Updated {updated}/{total} profiles{note}")
+                            logger.info(f"Browser routing: Updated {updated}/{total} profiles")
+                        restarted, attempted = restart_browsers_for_routing(cable_guid)
+                        if attempted > 0:
+                            logger.info(f"Browser routing: Restarted {restarted}/{attempted} running browsers")
                     except Exception as e:
                         logger.debug(f"Browser routing not available: {e}")
                 except Exception as e:

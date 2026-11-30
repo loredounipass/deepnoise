@@ -420,3 +420,190 @@ def get_running_browsers() -> List[str]:
         return running
     except Exception:
         return []
+
+
+# ---------------------------------------------------------------------------
+# Browser restart: graceful close → modify prefs → relaunch
+# ---------------------------------------------------------------------------
+
+def _get_browser_exe_path(browser_key: str) -> Optional[str]:
+    """
+    Finds the executable path for a Chromium browser from the Windows registry
+    or standard install locations.
+    """
+    import winreg
+    # Registry paths where browsers register their exe
+    reg_paths = {
+        "chrome":  r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe",
+        "edge":    r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe",
+        "brave":   r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\brave.exe",
+        "opera":   r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\opera.exe",
+        "operagx": r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\opera.exe",
+        "vivaldi": r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\vivaldi.exe",
+    }
+    reg_key = reg_paths.get(browser_key)
+    if reg_key:
+        for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+            try:
+                with winreg.OpenKey(hive, reg_key) as key:
+                    exe_path, _ = winreg.QueryValueEx(key, "")
+                    if exe_path and os.path.isfile(exe_path):
+                        return exe_path
+            except OSError:
+                continue
+
+    # Fallback: common install locations
+    program_files = os.environ.get("PROGRAMFILES", r"C:\Program Files")
+    program_files_x86 = os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")
+    local_appdata = os.environ.get("LOCALAPPDATA", "")
+    fallbacks = {
+        "chrome": [
+            os.path.join(program_files, "Google", "Chrome", "Application", "chrome.exe"),
+            os.path.join(program_files_x86, "Google", "Chrome", "Application", "chrome.exe"),
+        ],
+        "edge": [
+            os.path.join(program_files, "Microsoft", "Edge", "Application", "msedge.exe"),
+            os.path.join(program_files_x86, "Microsoft", "Edge", "Application", "msedge.exe"),
+        ],
+        "brave": [
+            os.path.join(program_files, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+            os.path.join(local_appdata, "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+        ],
+    }
+    for path in fallbacks.get(browser_key, []):
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def _graceful_close_browser(process_name: str, timeout: float = 8.0) -> bool:
+    """
+    Gracefully closes a browser by sending WM_CLOSE to its windows.
+    Falls back to taskkill if needed. Returns True if the browser exited.
+    """
+    import subprocess
+    import time
+    import ctypes
+
+    startupinfo = subprocess.STARTUPINFO()
+    startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    startupinfo.wShowWindow = 0
+
+    # First check if the browser is actually running
+    result = subprocess.run(
+        ["tasklist", "/FI", f"IMAGENAME eq {process_name}", "/NH"],
+        capture_output=True, text=True, startupinfo=startupinfo, timeout=5
+    )
+    if process_name.lower() not in result.stdout.lower():
+        return True  # Already not running
+
+    # Graceful close via taskkill (sends WM_CLOSE, allows session save)
+    subprocess.run(
+        ["taskkill", "/IM", process_name],
+        capture_output=True, startupinfo=startupinfo, timeout=5
+    )
+
+    # Wait for browser to fully exit
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        time.sleep(0.5)
+        check = subprocess.run(
+            ["tasklist", "/FI", f"IMAGENAME eq {process_name}", "/NH"],
+            capture_output=True, text=True, startupinfo=startupinfo, timeout=5
+        )
+        if process_name.lower() not in check.stdout.lower():
+            # Give filesystem an extra moment to flush
+            time.sleep(0.3)
+            return True
+
+    # Force kill as last resort
+    subprocess.run(
+        ["taskkill", "/F", "/IM", process_name],
+        capture_output=True, startupinfo=startupinfo, timeout=5
+    )
+    time.sleep(0.5)
+    return True
+
+
+def _relaunch_browser(browser_key: str) -> bool:
+    """Relaunches a browser. It will auto-restore its previous session."""
+    import subprocess
+
+    exe_path = _get_browser_exe_path(browser_key)
+    if not exe_path:
+        logger.warning(f"Browser routing: Cannot find {browser_key} executable to relaunch")
+        return False
+
+    try:
+        # --restore-last-session ensures tabs are restored
+        subprocess.Popen(
+            [exe_path, "--restore-last-session"],
+            creationflags=0x00000008 | 0x00000200,  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        )
+        logger.info(f"Browser routing: Relaunched {browser_key} from {exe_path}")
+        return True
+    except Exception as e:
+        logger.warning(f"Browser routing: Failed to relaunch {browser_key}: {e}")
+        return False
+
+
+def restart_browsers_for_routing(cable_endpoint_guid: str) -> Tuple[int, int]:
+    """
+    Full browser restart cycle for live mic routing:
+      1. Detect which Chromium browsers are running
+      2. Gracefully close each one (session is saved automatically)
+      3. Modify their Preferences files with CABLE Output
+      4. Relaunch each browser (restores previous session/tabs)
+
+    Returns (browsers_restarted, browsers_attempted).
+    """
+    if sys.platform != "win32":
+        return 0, 0
+
+    # Find which browsers are actually running
+    running_browsers = {}  # browser_key -> (display_name, process_name)
+    try:
+        import subprocess
+        startupinfo = subprocess.STARTUPINFO()
+        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        startupinfo.wShowWindow = 0
+        result = subprocess.run(
+            ["tasklist", "/NH", "/FO", "CSV"],
+            capture_output=True, text=True, startupinfo=startupinfo, timeout=5
+        )
+        output_lower = result.stdout.lower()
+        for bkey, display_name, _rel_path, proc_name in CHROMIUM_BROWSERS:
+            if proc_name in output_lower:
+                running_browsers[bkey] = (display_name, proc_name)
+    except Exception as e:
+        logger.warning(f"Browser routing: Failed to enumerate processes: {e}")
+        return 0, 0
+
+    if not running_browsers:
+        logger.info("Browser routing: No Chromium browsers running, skip restart")
+        return 0, 0
+
+    restarted = 0
+    for bkey, (display_name, proc_name) in running_browsers.items():
+        logger.info(f"Browser routing: Restarting {display_name} for mic routing...")
+
+        # Step 1: Graceful close
+        if not _graceful_close_browser(proc_name):
+            logger.warning(f"Browser routing: Failed to close {display_name}")
+            continue
+
+        # Step 2: Modify preferences (browser is now closed, changes will stick)
+        profiles = _get_profiles_for_browser(
+            next(rp for bk, _, rp, _ in CHROMIUM_BROWSERS if bk == bkey)
+        )
+        for profile_dir in profiles:
+            _swap_profile(bkey, profile_dir, cable_endpoint_guid)
+
+        # Step 3: Relaunch
+        if _relaunch_browser(bkey):
+            restarted += 1
+            logger.info(f"Browser routing: {display_name} restarted with CABLE Output mic")
+        else:
+            logger.warning(f"Browser routing: {display_name} closed but failed to relaunch")
+
+    return restarted, len(running_browsers)
