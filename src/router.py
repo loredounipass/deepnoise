@@ -773,6 +773,26 @@ class SmartMicRouter:
             if "cable" in verify_name.lower() or (verify_guid and verify_guid.lower() == cable_guid.lower()):
                 self.is_swapped = True
                 logger.info(f"Successfully swapped default microphone to: {verify_name} ({verify_guid})")
+
+                # 4. Chrome browser routing — update Chrome's internal mic preference
+                try:
+                    from src.chrome_router import chrome_swap_to_cable, is_chrome_running
+                    updated, total = chrome_swap_to_cable(cable_guid)
+                    if total > 0:
+                        chrome_note = " (Chrome restart needed)" if is_chrome_running() else ""
+                        logger.info(f"Chrome routing: Updated {updated}/{total} profiles{chrome_note}")
+                except ImportError:
+                    try:
+                        from chrome_router import chrome_swap_to_cable, is_chrome_running
+                        updated, total = chrome_swap_to_cable(cable_guid)
+                        if total > 0:
+                            chrome_note = " (Chrome restart needed)" if is_chrome_running() else ""
+                            logger.info(f"Chrome routing: Updated {updated}/{total} profiles{chrome_note}")
+                    except Exception as e:
+                        logger.debug(f"Chrome routing not available: {e}")
+                except Exception as e:
+                    logger.debug(f"Chrome routing failed (non-critical): {e}")
+
                 return True
 
             logger.warning(f"Post-swap verification inconclusive. Active: {verify_name} ({verify_guid})")
@@ -812,14 +832,50 @@ class SmartMicRouter:
                 self.config["is_swapped"] = False
                 save_config(self.config)
 
+                # Restore Chrome browser mic preferences
+                try:
+                    from src.chrome_router import chrome_restore_original
+                    restored, total = chrome_restore_original()
+                    if total > 0:
+                        logger.info(f"Chrome routing: Restored {restored}/{total} profiles")
+                except ImportError:
+                    try:
+                        from chrome_router import chrome_restore_original
+                        restored, total = chrome_restore_original()
+                        if total > 0:
+                            logger.info(f"Chrome routing: Restored {restored}/{total} profiles")
+                    except Exception:
+                        pass
+                except Exception as e:
+                    logger.debug(f"Chrome restore failed (non-critical): {e}")
+
             logger.info(f"Microphone restore executed. Success={success}")
             return bool(success)
 
     def audit_crash_recovery(self) -> bool:
         """
         Audits config on startup to recover if DeepNoise crashed while swapped.
-        Heals Windows audio state automatically.
+        Heals Windows audio state and Chrome browser preferences automatically.
         """
+        # Always check for pending Chrome backups (even if Windows mic was already restored)
+        try:
+            from src.chrome_router import chrome_has_pending_backup, chrome_restore_original
+            if chrome_has_pending_backup():
+                restored, total = chrome_restore_original()
+                if total > 0:
+                    logger.info(f"Chrome crash recovery: Restored {restored}/{total} profiles")
+        except ImportError:
+            try:
+                from chrome_router import chrome_has_pending_backup, chrome_restore_original
+                if chrome_has_pending_backup():
+                    restored, total = chrome_restore_original()
+                    if total > 0:
+                        logger.info(f"Chrome crash recovery: Restored {restored}/{total} profiles")
+            except Exception:
+                pass
+        except Exception as e:
+            logger.debug(f"Chrome crash recovery check failed (non-critical): {e}")
+
         if not self.config.get("is_swapped", False):
             return False
 
