@@ -582,7 +582,23 @@ class AudioControllerMixin:
                             self.set_status_pill("● Active • Default mic selected (Confirm in dropdown)", [195, 115, 15])
                         elif self.config.get("auto_route", True):
                             if getattr(self.engine, 'router_swap_success', True):
-                                self.set_status_pill("● AI Filter Active • Clean Voice Routed", [22, 138, 72])
+                                # Check if browsers need manual mic change
+                                browser_warning = False
+                                try:
+                                    router = getattr(self.engine, 'router', self.router)
+                                    if router and getattr(router, '_browser_needs_manual_change', False):
+                                        browsers = getattr(router, '_browsers_needing_change', [])
+                                        if browsers:
+                                            browser_warning = True
+                                            browser_names = ", ".join(browsers)
+                                            self.set_status_pill(
+                                                f"● Active • Set {browser_names} mic to 'Default' for auto-routing",
+                                                [195, 115, 15]
+                                            )
+                                except Exception:
+                                    pass
+                                if not browser_warning:
+                                    self.set_status_pill("● AI Filter Active • Clean Voice Routed", [22, 138, 72])
                             else:
                                 self.set_status_pill("▲ AI Filter Active • Auto-Route Failed (Select CABLE in Apps)", [195, 115, 15])
                         else:

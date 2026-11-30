@@ -774,26 +774,35 @@ class SmartMicRouter:
                 self.is_swapped = True
                 logger.info(f"Successfully swapped default microphone to: {verify_name} ({verify_guid})")
 
-                # 4. Browser routing — update Chrome/Edge/Brave mic preferences
-                #    and restart running browsers so changes take effect immediately
+                # 4. Browser routing — silently update preferences for next browser start
+                #    and detect if running browsers need manual mic change
+                self._browser_needs_manual_change = False
                 try:
-                    from src.chrome_router import chrome_swap_to_cable, restart_browsers_for_routing
+                    from src.chrome_router import chrome_swap_to_cable, get_running_browsers, check_browsers_need_manual_change
                     updated, total = chrome_swap_to_cable(cable_guid)
                     if total > 0:
-                        logger.info(f"Browser routing: Updated {updated}/{total} profiles")
-                    # Restart any running browsers so they reload with CABLE Output
-                    restarted, attempted = restart_browsers_for_routing(cable_guid)
-                    if attempted > 0:
-                        logger.info(f"Browser routing: Restarted {restarted}/{attempted} running browsers")
+                        logger.info(f"Browser routing: Updated {updated}/{total} profiles (takes effect on next browser start)")
+                    # Check if any running browser has a pinned mic (not "Default")
+                    running = get_running_browsers()
+                    if running:
+                        needs_change = check_browsers_need_manual_change()
+                        if needs_change:
+                            self._browser_needs_manual_change = True
+                            self._browsers_needing_change = needs_change
+                            logger.info(f"Browser routing: {', '.join(needs_change)} have a fixed mic selected. "
+                                        f"User should set browser mic to 'Default' for auto-routing.")
                 except ImportError:
                     try:
-                        from chrome_router import chrome_swap_to_cable, restart_browsers_for_routing
+                        from chrome_router import chrome_swap_to_cable, get_running_browsers, check_browsers_need_manual_change
                         updated, total = chrome_swap_to_cable(cable_guid)
                         if total > 0:
                             logger.info(f"Browser routing: Updated {updated}/{total} profiles")
-                        restarted, attempted = restart_browsers_for_routing(cable_guid)
-                        if attempted > 0:
-                            logger.info(f"Browser routing: Restarted {restarted}/{attempted} running browsers")
+                        running = get_running_browsers()
+                        if running:
+                            needs_change = check_browsers_need_manual_change()
+                            if needs_change:
+                                self._browser_needs_manual_change = True
+                                self._browsers_needing_change = needs_change
                     except Exception as e:
                         logger.debug(f"Browser routing not available: {e}")
                 except Exception as e:

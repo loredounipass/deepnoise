@@ -422,6 +422,39 @@ def get_running_browsers() -> List[str]:
         return []
 
 
+def check_browsers_need_manual_change() -> List[str]:
+    """
+    Checks which running browsers have a specific (non-Default) microphone
+    pinned in their settings. These browsers won't follow the Windows
+    system default change and need the user to set mic to "Default".
+
+    Returns list of browser display names that need manual change.
+    """
+    needs_change = []
+    running = get_running_browsers()
+    if not running:
+        return []
+
+    running_set = set(running)
+    for browser_key, display_name, rel_path, _proc in CHROMIUM_BROWSERS:
+        if display_name not in running_set:
+            continue
+        # Check if any profile has a non-default mic pinned
+        for profile_dir in _get_profiles_for_browser(rel_path):
+            prefs = _read_prefs(profile_dir)
+            if prefs is None:
+                continue
+            media = prefs.get("media", {})
+            default_device = media.get("default_audio_capture_device", "")
+            # Empty string or missing = using system default (good!)
+            # Non-empty and not containing "cable" = pinned to specific mic (needs change)
+            if default_device and "cable" not in default_device.lower():
+                if display_name not in needs_change:
+                    needs_change.append(display_name)
+                break
+    return needs_change
+
+
 # ---------------------------------------------------------------------------
 # Browser restart: graceful close → modify prefs → relaunch
 # ---------------------------------------------------------------------------
