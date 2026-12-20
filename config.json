@@ -2,7 +2,7 @@
     "version": "1.4.0",
     "input_device_id": 20,
     "input_device_name": "Microphone (High Definition Audio Device)",
-    "output_device_id": 18,
+    "output_device_id": 10,
     "output_device_name": "CABLE Input (VB-Audio Virtual Cable)",
     "denoise_enabled": true,
     "high_pass_filter": true,
