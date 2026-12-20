@@ -103,26 +103,15 @@ class ModalsMixin:
             dpg.show_item("modal_vbcable")
 
     def show_how_to_use_modal(self, sender=None, app_data=None):
-        """Displays the How to Use DeepNoise modal dialog, dynamically centered on the active viewport."""
-        if dpg.does_item_exist("modal_how_to_use"):
-            try:
-                vp_w = dpg.get_viewport_client_width()
-                vp_h = dpg.get_viewport_client_height()
-                w = min(self.s(470), vp_w - self.s(20))
-                h = min(self.s(540), vp_h - self.s(20))
-                dpg.configure_item("modal_how_to_use", width=w, height=h)
-                dpg.set_item_pos("modal_how_to_use", [max(0, (vp_w - w) // 2), max(0, (vp_h - h) // 2)])
-                if dpg.does_item_exist("how_to_use_scroll_area"):
-                    dpg.set_y_scroll("how_to_use_scroll_area", 0.0)
-            except Exception:
-                pass
-            dpg.show_item("modal_how_to_use")
+        """Navigates to the Settings view where the How to Use guide is displayed."""
+        if hasattr(self, "open_settings"):
+            self.open_settings()
 
     def _build_modals(self):
-        """Builds VB-Cable install modal and How to Use documentation modal."""
+        """Builds VB-Cable install modal styled for the dark Apple Liquid Glass theme."""
         # --- MODAL: VB-CABLE SETUP ---
-        base_vp_w = self.s(520)
-        base_vp_h = self.s(652)
+        base_vp_w = self.s(524)
+        base_vp_h = self.s(602)
         modal_w = min(self.s(450), base_vp_w - self.s(20))
         modal_h = min(self.s(240), base_vp_h - self.s(20))
         modal_x = max(0, (base_vp_w - modal_w) // 2)
@@ -144,10 +133,16 @@ class ModalsMixin:
                 "and calls, the Virtual Audio driver is required.\n\n"
                 "Do you want me to install this now?",
                 tag="install_status_text",
-                color=[35, 45, 60]
+                color=[220, 224, 232]
             )
             dpg.add_spacer(height=self.s(8))
-            dpg.add_loading_indicator(tag="install_spinner", show=False, radius=float(self.s(3)), color=[35, 115, 225], secondary_color=[200, 215, 235])
+            dpg.add_loading_indicator(
+                tag="install_spinner",
+                show=False,
+                radius=float(self.s(3)),
+                color=[10, 132, 255],
+                secondary_color=[64, 68, 79]
+            )
             dpg.add_spacer(height=self.s(8))
 
             with dpg.group(horizontal=True, tag="modal_buttons_row"):
@@ -180,163 +175,3 @@ class ModalsMixin:
         dpg.bind_item_theme("btn_install_confirm", self.theme_voice_btn)
         dpg.bind_item_theme("btn_install_cancel", self.theme_secondary_btn)
         dpg.bind_item_theme("btn_install_done", self.theme_voice_btn)
-
-        # --- MODAL: HOW TO USE DEEPNOISE ---
-        guide_w = min(self.s(470), base_vp_w - self.s(20))
-        guide_h = min(self.s(540), base_vp_h - self.s(20))
-        guide_x = max(0, (base_vp_w - guide_w) // 2)
-        guide_y = max(0, (base_vp_h - guide_h) // 2)
-        with dpg.window(
-            label="DeepNoise Documentation & User Guide",
-            modal=True,
-            show=False,
-            tag="modal_how_to_use",
-            no_resize=True,
-            no_move=True,
-            no_scrollbar=True,
-            width=guide_w,
-            height=guide_h,
-            pos=[guide_x, guide_y]
-        ):
-            with dpg.child_window(
-                tag="how_to_use_scroll_area",
-                width=-1,
-                height=-1,
-                border=False,
-                no_scrollbar=False,
-            ):
-                dpg.add_spacer(height=self.s(6))
-
-                # 1. Microphone Input
-                dpg.add_text("1. Microphone Input", color=[20, 105, 215], tag="doc_title_1")
-                dpg.add_text(
-                    "Selects your physical recording source (microphone, headset, or USB interface). "
-                    "DeepNoise interfaces directly with Windows CoreAudio / WASAPI at 48kHz with ultra-low latency. "
-                    "Switching microphones reconfigures the audio pipeline in real time.",
-                    color=[45, 55, 72],
-                    wrap=self.s(390)
-                )
-                dpg.add_spacer(height=self.s(4))
-                dpg.add_separator()
-                dpg.add_spacer(height=self.s(4))
-
-                # 2. Microphone Boost
-                dpg.add_text("2. Microphone Boost (0 dB, +5 dB, +10 dB, +15 dB)", color=[20, 105, 215], tag="doc_title_2")
-                dpg.add_text(
-                    "Provides clean digital pre-amplification before neural processing. "
-                    "Ideal for low-gain headsets or distant laptop microphones. "
-                    "Ensures the AI noise model receives an optimal signal level without audio clipping.",
-                    color=[45, 55, 72],
-                    wrap=self.s(390)
-                )
-                dpg.add_spacer(height=self.s(4))
-                dpg.add_separator()
-                dpg.add_spacer(height=self.s(4))
-
-                # 3. Voice Sensitivity Threshold
-                dpg.add_text("3. Voice Sensitivity Threshold", color=[20, 105, 215], tag="doc_title_3")
-                dpg.add_text(
-                    "Calibrates the neural Voice Activity Detection (VAD) adaptive gate.\n"
-                    "- Higher values (0.70 - 0.95): Closes the gate more aggressively; best for noisy environments with loud mechanical keyboards or background chatter.\n"
-                    "- Lower values (0.20 - 0.40): Keeps the gate sensitive for quiet speech, whispering, and nuanced vocals.",
-                    color=[45, 55, 72],
-                    wrap=self.s(390)
-                )
-                dpg.add_spacer(height=self.s(4))
-                dpg.add_separator()
-                dpg.add_spacer(height=self.s(4))
-
-                # 4. Set as Default Microphone while active
-                dpg.add_text("4. Set as Default Microphone while active", color=[20, 105, 215], tag="doc_title_4")
-                dpg.add_text(
-                    "Automates system-wide audio routing. When CANCEL NOISE is active, "
-                    "DeepNoise sets Windows Default Recording and Communication device to 'CABLE Output'. "
-                    "When stopped or closed, your original physical microphone is restored instantly with zero app restarts.",
-                    color=[45, 55, 72],
-                    wrap=self.s(390)
-                )
-                dpg.add_spacer(height=self.s(4))
-                dpg.add_separator()
-                dpg.add_spacer(height=self.s(4))
-
-                # 5. Music & Singing Mode
-                dpg.add_text("5. Music & Singing Mode", color=[20, 105, 215], tag="doc_title_5")
-                dpg.add_text(
-                    "Optimized for singing, musical instruments, and continuous vocal expressions. "
-                    "Extends vocal hangover sustain from 320ms to 800ms and bypasses speech suppression "
-                    "to preserve natural acoustic resonance, sustained notes, and musical dynamics.",
-                    color=[45, 55, 72],
-                    wrap=self.s(390)
-                )
-                dpg.add_spacer(height=self.s(4))
-                dpg.add_separator()
-                dpg.add_spacer(height=self.s(4))
-
-                # 6. Launch automatically on Windows startup
-                dpg.add_text("6. Launch automatically on Windows startup", color=[20, 105, 215], tag="doc_title_6")
-                dpg.add_text(
-                    "Registers DeepNoise in Windows Startup (HKCU Run). "
-                    "Launches minimized to the System Tray on boot so your microphone is always clean "
-                    "and ready, consuming near-zero idle CPU.",
-                    color=[45, 55, 72],
-                    wrap=self.s(390)
-                )
-                dpg.add_spacer(height=self.s(4))
-                dpg.add_separator()
-                dpg.add_spacer(height=self.s(4))
-
-                # 7. CANCEL NOISE
-                dpg.add_text("7. CANCEL NOISE (Main Engine)", color=[20, 105, 215], tag="doc_title_7")
-                dpg.add_text(
-                    "Activates the real-time AI noise suppression engine. "
-                    "Executes high-pass filtering (80Hz), RNNoise deep neural network inference (<10ms latency), "
-                    "transient suppression, and adaptive gating. Click again to stop and restore physical mic.",
-                    color=[45, 55, 72],
-                    wrap=self.s(390)
-                )
-                dpg.add_spacer(height=self.s(4))
-                dpg.add_separator()
-                dpg.add_spacer(height=self.s(4))
-
-                # 8. Hear Myself (Voice Test)
-                dpg.add_text("8. Hear Myself (Voice Test & A/B Comparison)", color=[20, 105, 215], tag="doc_title_8")
-                dpg.add_text(
-                    "Instant voice preview and A/B filter verification studio:\n"
-                    "- Zero Disk Usage: Audio is stored strictly in RAM.\n"
-                    "- 2-Step Flow: Click 'Hear Myself' to reveal the Noise Canceling toggle and 'Start Test'. Click 'Start Test' to begin.\n"
-                    "- Live Noise Canceling Toggle: Flip the switch while playing to hear live comparison between raw background noise and crystal-clear voice.\n"
-                    "- Instant Stop: Stop anytime during test with 'Stop Test'.",
-                    color=[45, 55, 72],
-                    wrap=self.s(390)
-                )
-                dpg.add_spacer(height=self.s(4))
-                dpg.add_separator()
-                dpg.add_spacer(height=self.s(4))
-
-                # Integration Tip
-                dpg.add_text("Pro Tip: App-Specific Audio Settings", color=[18, 140, 68], tag="doc_title_tip")
-                dpg.add_text(
-                    "If an app or game (e.g., Discord, CS:GO, Call of Duty) does not follow Windows Default Device, "
-                    "go to its in-game audio settings and explicitly set:\n"
-                    "Microphone / Input -> CABLE Output (VB-Audio Virtual Cable)",
-                    color=[45, 55, 72],
-                    wrap=self.s(390)
-                )
-
-                dpg.add_spacer(height=self.s(14))
-
-                # Centered "Got It" button inside scroll area at the end of the documentation
-                with dpg.group(horizontal=True):
-                    dpg.add_spacer(width=(guide_w - self.s(160)) // 2 - self.s(18))
-                    dpg.add_button(
-                        label="Got It",
-                        callback=lambda: dpg.hide_item("modal_how_to_use"),
-                        tag="btn_how_to_use_ok",
-                        width=self.s(160),
-                        height=self.s(34)
-                    )
-
-                dpg.add_spacer(height=self.s(18))
-
-        dpg.bind_item_theme("modal_how_to_use", self.theme_modal)
-        dpg.bind_item_theme("btn_how_to_use_ok", self.theme_voice_btn)

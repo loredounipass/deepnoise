@@ -1,6 +1,6 @@
 """
 DeepNoise UI Theme and Font Definitions.
-Provides Apple Liquid Glass translucent aesthetic and bundled typography.
+Provides dark Apple Liquid Glass translucent aesthetic and bundled typography.
 """
 import os
 import dearpygui.dearpygui as dpg
@@ -40,12 +40,13 @@ class ThemesMixin:
 
         with dpg.font_registry():
             if path_regular and os.path.exists(path_regular):
-                self.font_body = dpg.add_font(path_regular, self.s(17))
+                self.font_body = dpg.add_font(path_regular, self.s(16))
                 bold_file = path_semibold if (path_semibold and os.path.exists(path_semibold)) else path_bold
-                self.font_header = dpg.add_font(bold_file, self.s(18)) if (bold_file and os.path.exists(bold_file)) else self.font_body
-                self.font_btn = dpg.add_font(path_bold if (path_bold and os.path.exists(path_bold)) else bold_file, self.s(20))
-                self.font_notice = dpg.add_font(path_regular, self.s(18))
-                self.font_small = dpg.add_font(path_regular, self.s(17))
+                self.font_header = dpg.add_font(bold_file, self.s(17)) if (bold_file and os.path.exists(bold_file)) else self.font_body
+                self.font_btn = dpg.add_font(path_bold if (path_bold and os.path.exists(path_bold)) else bold_file, self.s(16))
+                self.font_notice = dpg.add_font(path_regular, self.s(15))
+                self.font_small = dpg.add_font(path_regular, self.s(14))
+                self.font_mono = dpg.add_font(bold_file, self.s(15)) if (bold_file and os.path.exists(bold_file)) else self.font_body
                 dpg.bind_font(self.font_body)
             else:
                 self.font_body = None
@@ -53,199 +54,467 @@ class ThemesMixin:
                 self.font_btn = None
                 self.font_notice = None
                 self.font_small = None
+                self.font_mono = None
 
     def _setup_themes(self):
-        """Creates and configures all DearPyGui themes."""
-        # Apple Liquid Glass theme with translucent frosted crystal styling (Smoky Cool-Grey Liquid Glass)
+        """Creates and configures all DearPyGui dark Liquid Glass themes."""
+        # Global dark Apple Liquid Glass base theme
         with dpg.theme() as self.global_theme:
             with dpg.theme_component(dpg.mvAll):
-                dpg.add_theme_color(dpg.mvThemeCol_WindowBg, (224, 230, 238, 248))
-                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (234, 239, 246, 225))
-                dpg.add_theme_color(dpg.mvThemeCol_PopupBg, (236, 240, 246, 250))
-                dpg.add_theme_color(dpg.mvThemeCol_Border, (182, 196, 214, 220))
+                dpg.add_theme_color(dpg.mvThemeCol_WindowBg, (27, 29, 34, 252))
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (35, 38, 45, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_PopupBg, (28, 30, 35, 252))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (64, 68, 79, 215))
                 dpg.add_theme_color(dpg.mvThemeCol_BorderShadow, (0, 0, 0, 0))
-                dpg.add_theme_color(dpg.mvThemeCol_FrameBg, (232, 238, 245, 225))
-                dpg.add_theme_color(dpg.mvThemeCol_FrameBgHovered, (240, 245, 252, 245))
-                dpg.add_theme_color(dpg.mvThemeCol_FrameBgActive, (216, 225, 236, 250))
-                dpg.add_theme_color(dpg.mvThemeCol_TitleBg, (220, 226, 235, 240))
-                dpg.add_theme_color(dpg.mvThemeCol_TitleBgActive, (220, 226, 235, 252))
-                dpg.add_theme_color(dpg.mvThemeCol_TitleBgCollapsed, (220, 226, 235, 240))
-                dpg.add_theme_color(dpg.mvThemeCol_MenuBarBg, (226, 232, 240, 245))
-                dpg.add_theme_color(dpg.mvThemeCol_ScrollbarBg, (0, 0, 0, 0))
-                dpg.add_theme_color(dpg.mvThemeCol_ScrollbarGrab, (175, 190, 208, 180))
-                dpg.add_theme_color(dpg.mvThemeCol_ScrollbarGrabHovered, (155, 172, 192, 220))
-                dpg.add_theme_color(dpg.mvThemeCol_ScrollbarGrabActive, (135, 152, 175, 240))
-                dpg.add_theme_color(dpg.mvThemeCol_CheckMark, (0, 122, 255))
-                dpg.add_theme_color(dpg.mvThemeCol_SliderGrab, (0, 122, 255))
-                dpg.add_theme_color(dpg.mvThemeCol_SliderGrabActive, (0, 105, 225))
-                dpg.add_theme_color(dpg.mvThemeCol_Button, (230, 236, 244, 220))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (238, 244, 252, 240))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (216, 225, 236, 245))
-                dpg.add_theme_color(dpg.mvThemeCol_Header, (220, 232, 246, 210))
-                dpg.add_theme_color(dpg.mvThemeCol_HeaderHovered, (208, 224, 244, 235))
-                dpg.add_theme_color(dpg.mvThemeCol_HeaderActive, (192, 214, 240, 250))
-                dpg.add_theme_color(dpg.mvThemeCol_Separator, (190, 204, 222, 190))
-                dpg.add_theme_color(dpg.mvThemeCol_SeparatorHovered, (170, 186, 208, 220))
-                dpg.add_theme_color(dpg.mvThemeCol_SeparatorActive, (150, 168, 192, 240))
-                dpg.add_theme_color(dpg.mvThemeCol_Text, (15, 23, 42))
-                dpg.add_theme_color(dpg.mvThemeCol_TextDisabled, (110, 125, 145))
-                dpg.add_theme_color(dpg.mvThemeCol_TextSelectedBg, (175, 210, 250, 190))
-                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(8))
+                dpg.add_theme_color(dpg.mvThemeCol_FrameBg, (15, 16, 20, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_FrameBgHovered, (28, 31, 38, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_FrameBgActive, (36, 40, 48, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_TitleBg, (24, 26, 31, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_TitleBgActive, (24, 26, 31, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_TitleBgCollapsed, (24, 26, 31, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_MenuBarBg, (24, 26, 31, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_ScrollbarBg, (20, 22, 26, 0))
+                dpg.add_theme_color(dpg.mvThemeCol_ScrollbarGrab, (68, 73, 86, 180))
+                dpg.add_theme_color(dpg.mvThemeCol_ScrollbarGrabHovered, (90, 96, 112, 220))
+                dpg.add_theme_color(dpg.mvThemeCol_ScrollbarGrabActive, (112, 118, 136, 240))
+                dpg.add_theme_color(dpg.mvThemeCol_CheckMark, (0, 112, 224))
+                dpg.add_theme_color(dpg.mvThemeCol_SliderGrab, (0, 112, 224))
+                dpg.add_theme_color(dpg.mvThemeCol_SliderGrabActive, (10, 132, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (38, 41, 48, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (51, 55, 64, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (44, 47, 55, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Header, (0, 112, 224, 150))
+                dpg.add_theme_color(dpg.mvThemeCol_HeaderHovered, (0, 112, 224, 200))
+                dpg.add_theme_color(dpg.mvThemeCol_HeaderActive, (10, 132, 255, 230))
+                dpg.add_theme_color(dpg.mvThemeCol_Separator, (54, 58, 68, 195))
+                dpg.add_theme_color(dpg.mvThemeCol_SeparatorHovered, (68, 73, 86, 220))
+                dpg.add_theme_color(dpg.mvThemeCol_SeparatorActive, (85, 90, 105, 240))
+                dpg.add_theme_color(dpg.mvThemeCol_Text, (245, 245, 247))
+                dpg.add_theme_color(dpg.mvThemeCol_TextDisabled, (142, 145, 155))
+                dpg.add_theme_color(dpg.mvThemeCol_TextSelectedBg, (0, 112, 224, 130))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(6))
                 dpg.add_theme_style(dpg.mvStyleVar_WindowRounding, self.s(10))
-                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(9))
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(8))
                 dpg.add_theme_style(dpg.mvStyleVar_GrabRounding, self.s(8))
+                dpg.add_theme_style(dpg.mvStyleVar_ScrollbarSize, self.s(8))
                 dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1.0)
-                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(10), self.s(8))
+                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(8), self.s(6))
                 dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(14), self.s(12))
 
-        # Start button theme (Apple Spring Green with crisp white text)
+        # Root primary window theme (outer titanium/optical glass bezel)
+        with dpg.theme() as self.theme_main_window:
+            with dpg.theme_component(dpg.mvWindowAppItem):
+                dpg.add_theme_color(dpg.mvThemeCol_WindowBg, (24, 26, 32, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (78, 84, 98, 240))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(4), self.s(4))
+                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, 0, 0)
+                dpg.add_theme_style(dpg.mvStyleVar_WindowBorderSize, 1.0)
+                dpg.add_theme_style(dpg.mvStyleVar_WindowRounding, self.s(10))
+
+        # Inner optical glass stage container inside bezel
+        with dpg.theme() as self.theme_stage:
+            with dpg.theme_component(dpg.mvChildWindow):
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (27, 29, 34, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (84, 89, 102, 215))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, 1, 1)
+                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, 0, 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 1.0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(8))
+
+        # Slide panel containers (transparent/dark inner, zero padding)
+        with dpg.theme() as self.theme_view_panel:
+            with dpg.theme_component(dpg.mvChildWindow):
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (27, 29, 34, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (0, 0, 0, 0))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, 0, 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, 0, 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 0.0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, 0)
+
+        # Header bar theme
+        with dpg.theme() as self.theme_header_bar:
+            with dpg.theme_component(dpg.mvChildWindow):
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (24, 26, 31, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (0, 0, 0, 0))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(16), self.s(10))
+                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(6), 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 0.0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, 0)
+
+        # Footer bar theme
+        with dpg.theme() as self.theme_footer_bar:
+            with dpg.theme_component(dpg.mvChildWindow):
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (24, 26, 31, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (0, 0, 0, 0))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(18), self.s(10))
+                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(6), 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 0.0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, 0)
+
+        # Scrollable/main body container
+        with dpg.theme() as self.theme_body_area:
+            with dpg.theme_component(dpg.mvChildWindow):
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (27, 29, 34, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (0, 0, 0, 0))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(18), self.s(14))
+                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(8), 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 0.0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, 0)
+
+        # Standard dark card container
+        with dpg.theme() as self.theme_card:
+            with dpg.theme_component(dpg.mvChildWindow):
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (35, 38, 45, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (64, 68, 79, 215))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(14), self.s(12))
+                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(8), 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(8))
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 1.0)
+
+        # Split card container (1px padding so inner panels never paint over outer 1px rounded border)
+        with dpg.theme() as self.theme_card_split:
+            with dpg.theme_component(dpg.mvChildWindow):
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (35, 38, 45, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (64, 68, 79, 215))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, 1, 1)
+                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, 0, 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(8))
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 1.0)
+
+        # Darker subheader strip inside split cards
+        with dpg.theme() as self.theme_card_subhead:
+            with dpg.theme_component(dpg.mvChildWindow):
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (28, 30, 36, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (0, 0, 0, 0))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(13), self.s(8))
+                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(8), 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(6))
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 0.0)
+
+        # Body area inside split cards (transparent so outer card rounded bg/border remain intact)
+        with dpg.theme() as self.theme_card_subbody:
+            with dpg.theme_component(dpg.mvChildWindow):
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (0, 0, 0, 0))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (0, 0, 0, 0))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(13), self.s(11))
+                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(8), self.s(6))
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 0.0)
+
+        # Toggle row inside card (transparent so outer card rounded bg/border remain intact)
+        with dpg.theme() as self.theme_toggle_row:
+            with dpg.theme_component(dpg.mvChildWindow):
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (0, 0, 0, 0))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (0, 0, 0, 0))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(13), self.s(8))
+                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(8), 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 0.0)
+
+        # Stepper footer strip inside How to Use card (transparent)
+        with dpg.theme() as self.theme_step_body:
+            with dpg.theme_component(dpg.mvChildWindow):
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (0, 0, 0, 0))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (0, 0, 0, 0))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(13), self.s(9))
+                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(8), 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 0.0)
+
+        # Dark recessed input combo (extra left padding for blue vertical accent bar)
+        with dpg.theme() as self.theme_combo_dark:
+            with dpg.theme_component(dpg.mvCombo):
+                dpg.add_theme_color(dpg.mvThemeCol_FrameBg, (14, 15, 19, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_FrameBgHovered, (20, 22, 28, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_FrameBgActive, (26, 29, 36, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (14, 15, 19, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (30, 33, 42, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (38, 42, 52, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (67, 71, 82, 220))
+                dpg.add_theme_color(dpg.mvThemeCol_Text, (245, 245, 247))
+                dpg.add_theme_style(dpg.mvStyleVar_FramePadding, self.s(22), self.s(8))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(6))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1.0)
+
+        # Header Settings button
+        with dpg.theme() as self.theme_header_settings_btn:
+            with dpg.theme_component(dpg.mvButton):
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (38, 41, 48, 240))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (51, 55, 64, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (44, 47, 55, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (67, 71, 82, 225))
+                dpg.add_theme_color(dpg.mvThemeCol_Text, (245, 245, 247))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(6))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1.0)
+                dpg.add_theme_style(dpg.mvStyleVar_FramePadding, self.s(8), self.s(4))
+                dpg.add_theme_style(dpg.mvStyleVar_ButtonTextAlign, 0.72, 0.5)
+
+        # Recessed pill container for window controls (-, □, ×)
+        with dpg.theme() as self.theme_win_ctrl_pill:
+            with dpg.theme_component(dpg.mvChildWindow):
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (14, 15, 19, 235))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (64, 68, 79, 215))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(5), self.s(3))
+                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(4), 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(6))
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 1.0)
+
+        # Header window control buttons (-, max)
+        with dpg.theme() as self.theme_win_ctrl_btn:
+            with dpg.theme_component(dpg.mvImageButton):
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (0, 0, 0, 0))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (51, 55, 64, 230))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (61, 65, 76, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (0, 0, 0, 0))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 0.0)
+                dpg.add_theme_style(dpg.mvStyleVar_FramePadding, self.s(4), self.s(4))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(5))
+
+        with dpg.theme() as self.theme_win_close_btn:
+            with dpg.theme_component(dpg.mvImageButton):
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (0, 0, 0, 0))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (74, 24, 24, 240))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (105, 32, 32, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (0, 0, 0, 0))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 0.0)
+                dpg.add_theme_style(dpg.mvStyleVar_FramePadding, self.s(4), self.s(4))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(5))
+
+        # Settings header back arrow square button
+        with dpg.theme() as self.theme_back_btn:
+            with dpg.theme_component(dpg.mvImageButton):
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (38, 41, 48, 240))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (51, 55, 64, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (44, 47, 55, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (67, 71, 82, 225))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1.0)
+                dpg.add_theme_style(dpg.mvStyleVar_FramePadding, self.s(5), self.s(5))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(6))
+
+        # Recessed Actions Dock container wrapping CANCEL NOISE + Hear Myself
+        with dpg.theme() as self.theme_actions_dock:
+            with dpg.theme_component(dpg.mvChildWindow):
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (18, 20, 25, 245))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (62, 66, 77, 215))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(10), self.s(10))
+                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(8), 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(8))
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 1.0)
+
+        # Start button theme (Emerald Green #157347 with crisp white text)
         with dpg.theme() as self.theme_start_btn:
             with dpg.theme_component(dpg.mvButton):
-                dpg.add_theme_color(dpg.mvThemeCol_Button, (48, 185, 92))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (56, 205, 102))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (38, 160, 78))
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (21, 115, 71))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (26, 134, 83))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (17, 94, 58))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (62, 165, 115, 110))
                 dpg.add_theme_color(dpg.mvThemeCol_Text, (255, 255, 255))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1.0)
                 dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(8))
+                dpg.add_theme_style(dpg.mvStyleVar_ButtonTextAlign, 0.535, 0.5)
 
-        # Stop button theme (Apple Crimson Coral with crisp white text)
+        # Stop button theme (Crimson Coral with crisp white text)
         with dpg.theme() as self.theme_stop_btn:
             with dpg.theme_component(dpg.mvButton):
-                dpg.add_theme_color(dpg.mvThemeCol_Button, (235, 55, 55))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (250, 70, 70))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (205, 40, 40))
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (217, 54, 54))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (235, 68, 68))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (185, 42, 42))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (255, 115, 115, 110))
                 dpg.add_theme_color(dpg.mvThemeCol_Text, (255, 255, 255))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1.0)
                 dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(8))
+                dpg.add_theme_style(dpg.mvStyleVar_ButtonTextAlign, 0.535, 0.5)
 
-        # Banner install button theme (Clean Apple Accent with subtle crystal border)
+        # Banner install button theme
         with dpg.theme() as self.theme_banner_btn:
             with dpg.theme_component(dpg.mvButton):
-                dpg.add_theme_color(dpg.mvThemeCol_Button, (226, 235, 248, 230))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (236, 244, 254, 245))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (212, 225, 244, 255))
-                dpg.add_theme_color(dpg.mvThemeCol_Border, (155, 185, 222))
-                dpg.add_theme_color(dpg.mvThemeCol_Text, (10, 80, 185))
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (44, 47, 55, 240))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (61, 65, 76, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (38, 41, 48, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (145, 95, 35, 220))
+                dpg.add_theme_color(dpg.mvThemeCol_Text, (255, 196, 107))
                 dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1.0)
-                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(7))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(6))
 
-        # Status card child window theme (Frosted glass plate)
-        with dpg.theme() as self.theme_status_card:
+        # Status card child window themes (OK green & Warning amber)
+        with dpg.theme() as self.theme_status_card_ok:
             with dpg.theme_component(dpg.mvChildWindow):
-                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (232, 238, 246, 225))
-                dpg.add_theme_color(dpg.mvThemeCol_Border, (182, 196, 216, 220))
-                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(14), self.s(6))
-                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(9))
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (19, 46, 32, 245))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (52, 106, 75, 220))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(14), self.s(9))
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(8))
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 1.0)
 
-        # Status text group theme (Zero item spacing so spacer sets exact vertical offset)
+        with dpg.theme() as self.theme_status_card_warn:
+            with dpg.theme_component(dpg.mvChildWindow):
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (52, 35, 16, 245))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (145, 95, 35, 220))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(14), self.s(9))
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(8))
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 1.0)
+
+        self.theme_status_card = self.theme_status_card_ok
+
+        # Status text group theme (Zero item spacing)
         with dpg.theme() as self.theme_status_text_group:
             with dpg.theme_component(dpg.mvGroup):
                 dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, 0, 0)
 
-        # Footer row theme (compact horizontal item spacing for tight social icons)
+        # Bottom status pill box (Main & Settings view)
+        with dpg.theme() as self.theme_status_pill:
+            with dpg.theme_component(dpg.mvChildWindow):
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (14, 15, 19, 245))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (62, 66, 77, 210))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(12), self.s(6))
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(8))
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 1.0)
+
+        # Footer row theme (compact horizontal spacing)
         with dpg.theme() as self.theme_footer_row:
             with dpg.theme_component(dpg.mvGroup):
-                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(4), 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(6), 0)
 
-        # Sponsor link button theme (Blue text, transparent background)
+        # Link button theme
         with dpg.theme() as self.theme_link_btn:
             with dpg.theme_component(dpg.mvButton):
                 dpg.add_theme_color(dpg.mvThemeCol_Button, (0, 0, 0, 0))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (235, 242, 252, 180))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (220, 232, 248, 220))
-                dpg.add_theme_color(dpg.mvThemeCol_Text, (0, 122, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (51, 55, 64, 180))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (61, 65, 76, 220))
+                dpg.add_theme_color(dpg.mvThemeCol_Text, (10, 132, 255))
 
-        # Boost active button theme (Apple System Blue with White text)
+        # Boost segmented tray
+        with dpg.theme() as self.theme_boost_tray:
+            with dpg.theme_component(dpg.mvChildWindow):
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (14, 15, 19, 245))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (58, 62, 72, 210))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(4), self.s(4))
+                dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(4), 0)
+                dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(6))
+                dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 1.0)
+
+        # Boost active button theme (System Blue #0070E0 with White text)
         with dpg.theme() as self.theme_boost_active:
             with dpg.theme_component(dpg.mvButton):
-                dpg.add_theme_color(dpg.mvThemeCol_Button, (0, 122, 255))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (25, 140, 255))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (0, 105, 225))
-                dpg.add_theme_color(dpg.mvThemeCol_Border, (0, 122, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (0, 112, 224))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (10, 132, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (0, 94, 190))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (0, 112, 224, 0))
                 dpg.add_theme_color(dpg.mvThemeCol_Text, (255, 255, 255))
-                dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1.0)
-                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(7))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 0.0)
+                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(6))
 
-        # Boost inactive button theme (Frosted Glass capsule with subtle crystal outline and dark slate text)
+        # Boost inactive button theme (Transparent inside dark tray, subtle hover)
         with dpg.theme() as self.theme_boost_inactive:
             with dpg.theme_component(dpg.mvButton):
-                dpg.add_theme_color(dpg.mvThemeCol_Button, (230, 236, 244, 220))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (238, 244, 252, 240))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (216, 225, 236, 245))
-                dpg.add_theme_color(dpg.mvThemeCol_Border, (182, 196, 216, 210))
-                dpg.add_theme_color(dpg.mvThemeCol_Text, (25, 38, 55))
-                dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1.0)
-                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(7))
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (0, 0, 0, 0))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (51, 55, 64, 190))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (61, 65, 76, 220))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (0, 0, 0, 0))
+                dpg.add_theme_color(dpg.mvThemeCol_Text, (184, 186, 194))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 0.0)
+                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(6))
 
-        # Voice test button theme (Apple System Electric Blue with White text)
+        # Readout badge pill theme (0 dB / 0.40)
+        with dpg.theme() as self.theme_badge_pill:
+            with dpg.theme_component(dpg.mvButton):
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (58, 62, 73, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (58, 62, 73, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (58, 62, 73, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (78, 83, 96, 220))
+                dpg.add_theme_color(dpg.mvThemeCol_Text, (245, 245, 247))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1.0)
+                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(6))
+                dpg.add_theme_style(dpg.mvStyleVar_FramePadding, self.s(8), self.s(3))
+
+        # Voice test button theme (Electric Blue #0070E0 with White text)
         with dpg.theme() as self.theme_voice_btn:
             with dpg.theme_component(dpg.mvButton):
-                dpg.add_theme_color(dpg.mvThemeCol_Button, (0, 122, 255))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (25, 140, 255))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (0, 105, 225))
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (0, 112, 224))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (10, 132, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (0, 94, 190))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (55, 150, 245, 100))
                 dpg.add_theme_color(dpg.mvThemeCol_Text, (255, 255, 255))
-                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(7))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1.0)
+                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(8))
+                dpg.add_theme_style(dpg.mvStyleVar_ButtonTextAlign, 0.535, 0.5)
 
-        # Icon button theme (completely transparent, zero border, zero frame padding)
+        # Next button theme (How to Use stepper)
+        with dpg.theme() as self.theme_next_btn:
+            with dpg.theme_component(dpg.mvButton):
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (0, 112, 224))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (10, 132, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (0, 94, 190))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (55, 150, 245, 100))
+                dpg.add_theme_color(dpg.mvThemeCol_Text, (255, 255, 255))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1.0)
+                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(6))
+                dpg.add_theme_style(dpg.mvStyleVar_ButtonTextAlign, 0.34, 0.5)
+
+        # Icon button theme (social links: transparent with subtle hover highlight)
         with dpg.theme() as self.theme_icon_btn:
             with dpg.theme_component(dpg.mvImageButton):
                 dpg.add_theme_color(dpg.mvThemeCol_Button, (0, 0, 0, 0))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (0, 0, 0, 0))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (0, 0, 0, 0))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (51, 55, 64, 210))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (61, 65, 76, 240))
                 dpg.add_theme_color(dpg.mvThemeCol_Border, (0, 0, 0, 0))
                 dpg.add_theme_color(dpg.mvThemeCol_BorderShadow, (0, 0, 0, 0))
                 dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 0.0)
-                dpg.add_theme_style(dpg.mvStyleVar_FramePadding, 0, 0)
+                dpg.add_theme_style(dpg.mvStyleVar_FramePadding, self.s(3), self.s(3))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(6))
             with dpg.theme_component(dpg.mvButton):
                 dpg.add_theme_color(dpg.mvThemeCol_Button, (0, 0, 0, 0))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (0, 0, 0, 0))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (0, 0, 0, 0))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (51, 55, 64, 210))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (61, 65, 76, 240))
                 dpg.add_theme_color(dpg.mvThemeCol_Border, (0, 0, 0, 0))
                 dpg.add_theme_color(dpg.mvThemeCol_BorderShadow, (0, 0, 0, 0))
                 dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 0.0)
-                dpg.add_theme_style(dpg.mvStyleVar_FramePadding, 0, 0)
+                dpg.add_theme_style(dpg.mvStyleVar_FramePadding, self.s(3), self.s(3))
+                dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(6))
 
-        # Voice test button theme (Frosted surface - Unavailable while active)
+        # Voice test disabled theme
         with dpg.theme() as self.theme_voice_btn_disabled:
             for state in (True, False):
                 with dpg.theme_component(dpg.mvButton, enabled_state=state):
-                    dpg.add_theme_color(dpg.mvThemeCol_Button, (225, 230, 238, 190))
-                    dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (225, 230, 238, 190))
-                    dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (225, 230, 238, 190))
-                    dpg.add_theme_color(dpg.mvThemeCol_Border, (195, 204, 216, 170))
-                    dpg.add_theme_color(dpg.mvThemeCol_Text, (125, 138, 155))
-                    dpg.add_theme_color(dpg.mvThemeCol_TextDisabled, (125, 138, 155))
+                    dpg.add_theme_color(dpg.mvThemeCol_Button, (38, 41, 48, 220))
+                    dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (38, 41, 48, 220))
+                    dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (38, 41, 48, 220))
+                    dpg.add_theme_color(dpg.mvThemeCol_Border, (64, 68, 79, 180))
+                    dpg.add_theme_color(dpg.mvThemeCol_Text, (120, 124, 134))
+                    dpg.add_theme_color(dpg.mvThemeCol_TextDisabled, (120, 124, 134))
                     dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1.0)
-                    dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(7))
+                    dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(8))
+                    dpg.add_theme_style(dpg.mvStyleVar_ButtonTextAlign, 0.5, 0.5)
 
-        # Unified Modal theme (Apple frosted glass modal)
+        # Unified Modal theme (Dark Apple frosted glass modal)
         with dpg.theme() as self.theme_modal:
             with dpg.theme_component(dpg.mvAll):
-                dpg.add_theme_color(dpg.mvThemeCol_WindowBg, (235, 240, 247, 252))
-                dpg.add_theme_color(dpg.mvThemeCol_TitleBg, (224, 230, 238, 245))
-                dpg.add_theme_color(dpg.mvThemeCol_TitleBgActive, (220, 226, 235, 252))
-                dpg.add_theme_color(dpg.mvThemeCol_TitleBgCollapsed, (224, 230, 238, 245))
-                dpg.add_theme_color(dpg.mvThemeCol_Border, (182, 196, 214, 220))
-                dpg.add_theme_color(dpg.mvThemeCol_Text, (15, 23, 42))
-                dpg.add_theme_style(dpg.mvStyleVar_FramePadding, self.s(10), self.s(10))
+                dpg.add_theme_color(dpg.mvThemeCol_WindowBg, (30, 32, 37, 252))
+                dpg.add_theme_color(dpg.mvThemeCol_TitleBg, (24, 26, 31, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_TitleBgActive, (24, 26, 31, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_TitleBgCollapsed, (24, 26, 31, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (67, 71, 82, 230))
+                dpg.add_theme_color(dpg.mvThemeCol_Text, (245, 245, 247))
+                dpg.add_theme_style(dpg.mvStyleVar_FramePadding, self.s(10), self.s(8))
                 dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(18), self.s(16))
                 dpg.add_theme_style(dpg.mvStyleVar_WindowRounding, self.s(10))
-                dpg.add_theme_color(dpg.mvThemeCol_Button, (235, 55, 55))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (250, 70, 70))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (205, 40, 40))
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (217, 54, 54))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (235, 68, 68))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (185, 42, 42))
             with dpg.theme_component(dpg.mvButton):
-                dpg.add_theme_color(dpg.mvThemeCol_Button, (235, 55, 55))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (250, 70, 70))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (205, 40, 40))
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (217, 54, 54))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (235, 68, 68))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (185, 42, 42))
                 dpg.add_theme_color(dpg.mvThemeCol_Text, (255, 255, 255))
                 dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(7))
 
-        # Modal secondary/cancel button theme (Frosted glass light surface)
+        # Modal secondary/cancel button theme
         with dpg.theme() as self.theme_secondary_btn:
             with dpg.theme_component(dpg.mvButton):
-                dpg.add_theme_color(dpg.mvThemeCol_Button, (230, 236, 244, 220))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (238, 244, 252, 240))
-                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (216, 225, 236, 245))
-                dpg.add_theme_color(dpg.mvThemeCol_Border, (182, 196, 214, 200))
-                dpg.add_theme_color(dpg.mvThemeCol_Text, (30, 45, 65))
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (44, 47, 55, 240))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (58, 62, 73, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (38, 41, 48, 255))
+                dpg.add_theme_color(dpg.mvThemeCol_Border, (67, 71, 82, 220))
+                dpg.add_theme_color(dpg.mvThemeCol_Text, (235, 237, 242))
                 dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1.0)
                 dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, self.s(7))
 

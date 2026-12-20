@@ -111,6 +111,12 @@ class DeepNoiseGUI(
         self._device_change_timer: Optional[threading.Timer] = None
         self._device_change_lock = threading.Lock()
 
+        self._active_view = "main"
+        self._slide_anim = None
+        self._how_to_use_step = 0
+        self._vad_dragging = False
+        self._last_synced_status = None
+
         self._refresh_devices()
 
         # Start stream health watchdog
@@ -147,8 +153,10 @@ class DeepNoiseGUI(
         except Exception:
             pass
 
-        # Run UI event loop
-        dpg.start_dearpygui()
+        # Run UI event loop with per-frame slide transitions and custom widget sync
+        while dpg.is_dearpygui_running():
+            self._on_render_frame()
+            dpg.render_dearpygui_frame()
 
         # Teardown background workers and restore audio before destroying DPG context
         self._teardown_engine_and_timers()

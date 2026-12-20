@@ -48,6 +48,9 @@ class VoiceTestMixin:
             dpg.configure_item("chk_voice_test_ai_sw_row", show=False)
         if dpg.does_item_exist("voice_test_spacer_toggle"):
             dpg.configure_item("voice_test_spacer_toggle", show=False)
+        if dpg.does_item_exist("actions_dock"):
+            h = self.s(110) if hasattr(self, "s") else 110
+            dpg.configure_item("actions_dock", height=h)
 
     def start_voice_test(self, sender=None, app_data=None):
         """Controls the voice test flow: Hear Myself -> Start Test -> Stop Test -> Hear Myself."""
@@ -60,6 +63,9 @@ class VoiceTestMixin:
         # reveals the Noise Canceling toggle and changes button to 'Start Test'.
         if getattr(self, '_voice_test_stage', 'idle') == "idle":
             self._voice_test_stage = "prepared"
+            if dpg.does_item_exist("actions_dock"):
+                h = self.s(144) if hasattr(self, "s") else 144
+                dpg.configure_item("actions_dock", height=h)
             if dpg.does_item_exist("chk_voice_test_ai_sw_row"):
                 dpg.configure_item("chk_voice_test_ai_sw_row", show=True)
             if dpg.does_item_exist("voice_test_spacer_toggle"):

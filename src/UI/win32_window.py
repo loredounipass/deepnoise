@@ -140,35 +140,68 @@ def force_foreground_window(hwnd: int):
 
 def apply_dwm_title_bar(hwnd: int):
     """
-    Applies Windows 10/11 Light Mode and custom title bar colors
-    to match the application's clean white aesthetic.
+    Applies Windows 10/11 Dark Mode, rounded corners, and custom dark colors
+    to match the dark Apple Liquid Glass aesthetic.
     """
     if not hwnd or sys.platform != "win32":
         return
     try:
         dwmapi = ctypes.windll.dwmapi
-        # DWMWA_USE_IMMERSIVE_DARK_MODE: 0 disables dark mode for native light title bar
-        false_val = ctypes.c_int(0)
-        if dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(false_val), ctypes.sizeof(false_val)) != 0:
-            dwmapi.DwmSetWindowAttribute(hwnd, 19, ctypes.byref(false_val), ctypes.sizeof(false_val))
+        # DWMWA_USE_IMMERSIVE_DARK_MODE: 1 enables dark mode styling
+        true_val = ctypes.c_int(1)
+        if dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(true_val), ctypes.sizeof(true_val)) != 0:
+            dwmapi.DwmSetWindowAttribute(hwnd, 19, ctypes.byref(true_val), ctypes.sizeof(true_val))
 
-        # DWMWA_CAPTION_COLOR: 35 (Win11 COLORREF 0x00BBGGRR -> Smoky cool-grey liquid glass 0x00EEE6E0)
-        caption_color = ctypes.c_int(0x00EEE6E0)
-        dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(caption_color), ctypes.sizeof(caption_color))
+        # Windows 11+ attributes (ignored cleanly on Windows 10)
+        if sys.getwindowsversion().build >= 22000:
+            # DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2
+            corner_pref = ctypes.c_int(2)
+            dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(corner_pref), ctypes.sizeof(corner_pref))
 
-        # DWMWA_TEXT_COLOR: 36 (Win11 COLORREF dark text 0x002B2018 -> RGB(24, 32, 43))
-        text_color = ctypes.c_int(0x002B2018)
-        dwmapi.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(text_color), ctypes.sizeof(text_color))
+            # DWMWA_BORDER_COLOR: 34 (COLORREF RGB(67, 71, 82) -> 0x00524743)
+            border_color = ctypes.c_int(0x00524743)
+            dwmapi.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(border_color), ctypes.sizeof(border_color))
 
-        # DWMWA_BORDER_COLOR: 34 (Win11 COLORREF RGB(182, 196, 214) is 0x00D6C4B6)
-        border_color = ctypes.c_int(0x00D6C4B6)
-        dwmapi.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(border_color), ctypes.sizeof(border_color))
+            # DWMWA_CAPTION_COLOR: 35 (COLORREF RGB(24, 26, 31) -> 0x001F1A18)
+            caption_color = ctypes.c_int(0x001F1A18)
+            dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(caption_color), ctypes.sizeof(caption_color))
+
+            # DWMWA_TEXT_COLOR: 36 (COLORREF RGB(245, 245, 247) -> 0x00F7F5F5)
+            text_color = ctypes.c_int(0x00F7F5F5)
+            dwmapi.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(text_color), ctypes.sizeof(text_color))
     except Exception as e:
         print(f"[WARN] Failed to apply DWM title bar styling: {e}")
 
 
+def apply_rounded_window_region(hwnd: int, width: int, height: int, radius: int):
+    """Applies rounded window clipping region on Windows 10 for borderless viewports."""
+    if not hwnd or sys.platform != "win32":
+        return
+    try:
+        if sys.getwindowsversion().build >= 22000:
+            return
+        gdi32 = ctypes.windll.gdi32
+        r = max(2, int(radius))
+        hrgn = gdi32.CreateRoundRectRgn(0, 0, int(width) + 1, int(height) + 1, r * 2, r * 2)
+        if hrgn:
+            if not user32.SetWindowRgn(hwnd, hrgn, True):
+                gdi32.DeleteObject(hrgn)
+    except Exception:
+        pass
+
+
 class WindowHookMixin:
     """Mixin providing Win32 subclassing, window positioning lock, and tray restore."""
+
+    def minimize_to_tray(self):
+        """Hides the window cleanly to the Windows notification area / system tray."""
+        if getattr(self, "_hwnd", None):
+            user32.ShowWindow(self._hwnd, SW_HIDE)
+        else:
+            try:
+                dpg.minimize_viewport()
+            except Exception:
+                pass
 
     def restore_window(self):
         """Restores window from notification area / system tray and forces foreground focus."""
@@ -215,18 +248,18 @@ class WindowHookMixin:
         except Exception as e:
             print(f"[WARN] Failed to configure window style: {e}")
 
-        # Enable Apple-style liquid glass transparency & frosted blur behind
+        # Enable dark Apple-style liquid glass transparency & frosted blur behind
         try:
             ex_style = user32.GetWindowLongW(self._hwnd, GWL_EXSTYLE)
             user32.SetWindowLongW(self._hwnd, GWL_EXSTYLE, ex_style | WS_EX_LAYERED)
-            # Alpha 248 (~97.3% opacity): rich opaque liquid glass while preserving subtle frosted refraction
-            user32.SetLayeredWindowAttributes(self._hwnd, 0, 248, LWA_ALPHA)
+            # Alpha 250 (~98% opacity): crisp dark liquid glass while keeping subtle frosted depth
+            user32.SetLayeredWindowAttributes(self._hwnd, 0, 250, LWA_ALPHA)
 
-            # Apply Windows DWM Blur Behind accent policy with cool-grey frosted tint
+            # Apply Windows DWM Blur Behind accent policy with dark charcoal glass tint
             accent = ACCENT_POLICY()
             accent.AccentState = 3  # ACCENT_ENABLE_BLURBEHIND
             accent.AccentFlags = 2
-            accent.GradientColor = 0xD8EEE6E0  # Smoky cool-grey frosted liquid glass tint
+            accent.GradientColor = 0xEB221D1B  # Dark #1B1D22 frosted liquid glass tint
 
             data = WINDOWCOMPOSITIONATTRIBDATA()
             data.Attrib = 19  # WCA_ACCENT_POLICY
@@ -239,15 +272,18 @@ class WindowHookMixin:
         except Exception as e:
             print(f"[WARN] Failed to apply glass transparency: {e}")
 
-        # Ensure fixed position coordinates are captured
+        # Ensure fixed position coordinates are captured and rounded region applied
+        rect = wintypes.RECT()
+        user32.GetWindowRect(self._hwnd, ctypes.byref(rect))
+        cur_w = rect.right - rect.left
+        cur_h = rect.bottom - rect.top
         if not getattr(self, "_lock_window_pos", False) or self._fixed_x is None:
-            rect = wintypes.RECT()
-            user32.GetWindowRect(self._hwnd, ctypes.byref(rect))
             self._fixed_x = rect.left
             self._fixed_y = rect.top
-            self._fixed_w = rect.right - rect.left
-            self._fixed_h = rect.bottom - rect.top
+            self._fixed_w = cur_w
+            self._fixed_h = cur_h
             self._lock_window_pos = True
+        apply_rounded_window_region(self._hwnd, cur_w, cur_h, self.s(10))
 
         WM_DEVICECHANGE = 0x0219
         WM_DEEPNOISE_RESTORE = user32.RegisterWindowMessageW("DEEPNOISE_RESTORE_WINDOW_MSG")

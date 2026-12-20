@@ -7,6 +7,7 @@ import os
 import sys
 import re
 import numpy as np
+from typing import Dict, Tuple
 from PIL import Image, ImageDraw
 
 if getattr(sys, 'frozen', False):
@@ -84,13 +85,13 @@ def prepare_social_icon(path: str, kind: str, target_size: int = 24) -> Image.Im
     im = Image.open(path).convert("RGBA")
     arr = np.array(im)
     if kind == "github":
-        # Remove fake checkerboard background and make Octocat clean dark silhouette
+        # Remove fake checkerboard background and make Octocat clean light silhouette for dark footer
         gray = np.array(im.convert("L"))
         alpha = np.clip((220 - gray.astype(float)) / 70.0 * 255.0, 0, 255).astype(np.uint8)
         arr[:, :, 3] = alpha
-        arr[:, :, 0] = 35
-        arr[:, :, 1] = 45
-        arr[:, :, 2] = 65
+        arr[:, :, 0] = 215
+        arr[:, :, 1] = 220
+        arr[:, :, 2] = 230
         im = Image.fromarray(arr)
         mask = alpha > 10
         if mask.any():
@@ -139,3 +140,137 @@ def prepare_social_icon(path: str, kind: str, target_size: int = 24) -> Image.Im
     offset = ((target_size - im.width) // 2, (target_size - im.height) // 2)
     canvas.paste(im, offset, mask=im)
     return canvas
+
+
+def render_ui_icon(
+    kind: str,
+    size: int = 18,
+    color: Tuple[int, int, int, int] = (184, 186, 194, 255),
+) -> Image.Image:
+    """
+    Renders a crisp 4x-supersampled anti-aliased RGBA icon matching the dark UI design.
+    """
+    ss = 4
+    dim = max(16, int(size) * ss)
+    img = Image.new("RGBA", (dim, dim), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    u = dim / 24.0
+    sw = max(2, int(round(1.9 * u)))
+    c = color
+
+    def pt(x: float, y: float) -> Tuple[float, float]:
+        return (x * u, y * u)
+
+    def box(x1: float, y1: float, x2: float, y2: float) -> Tuple[float, float, float, float]:
+        return (x1 * u, y1 * u, x2 * u, y2 * u)
+
+    if kind == "settings":
+        import math
+        cx, cy = 12.0 * u, 12.0 * u
+        outer_r = 7.2 * u
+        tooth_r = 9.3 * u
+        for i in range(8):
+            ang = i * math.pi / 4.0
+            x1 = cx + math.cos(ang) * (outer_r - 0.8 * u)
+            y1 = cy + math.sin(ang) * (outer_r - 0.8 * u)
+            x2 = cx + math.cos(ang) * tooth_r
+            y2 = cy + math.sin(ang) * tooth_r
+            d.line([(x1, y1), (x2, y2)], fill=c, width=max(2, int(round(2.7 * u))))
+        d.ellipse([cx - outer_r, cy - outer_r, cx + outer_r, cy + outer_r], outline=c, width=sw)
+        inner_r = 3.0 * u
+        d.ellipse([cx - inner_r, cy - inner_r, cx + inner_r, cy + inner_r], outline=c, width=sw)
+
+    elif kind == "arrow_back":
+        d.line([pt(19, 12), pt(5, 12)], fill=c, width=sw)
+        d.line([pt(11, 6), pt(5, 12), pt(11, 18)], fill=c, width=sw, joint="curve")
+
+    elif kind == "chevron_right":
+        d.line([pt(9, 6), pt(15, 12), pt(9, 18)], fill=c, width=sw, joint="curve")
+
+    elif kind == "win_min":
+        d.line([pt(6, 12), pt(18, 12)], fill=c, width=sw)
+
+    elif kind == "win_max":
+        d.rounded_rectangle(box(6, 6, 18, 18), radius=1.5 * u, outline=c, width=max(2, int(round(1.7 * u))))
+
+    elif kind == "win_close":
+        d.line([pt(6.5, 6.5), pt(17.5, 17.5)], fill=c, width=sw)
+        d.line([pt(17.5, 6.5), pt(6.5, 17.5)], fill=c, width=sw)
+
+    elif kind == "tune_badge":
+        d.rounded_rectangle(box(1, 1, 23, 23), radius=5.0 * u, fill=(0, 112, 224, 255))
+        wc = (255, 255, 255, 255)
+        lw = max(2, int(round(1.7 * u)))
+        for y_pos, knob_x in [(7.5, 15.0), (12.0, 9.0), (16.5, 14.0)]:
+            d.line([pt(5.5, y_pos), pt(18.5, y_pos)], fill=wc, width=lw)
+            d.line([pt(knob_x, y_pos - 2.0), pt(knob_x, y_pos + 2.0)], fill=wc, width=max(2, int(round(2.1 * u))))
+
+    elif kind == "check_circle":
+        d.ellipse(box(3, 3, 21, 21), outline=c, width=sw)
+        d.line([pt(7.8, 12.2), pt(10.8, 15.2), pt(16.4, 9.2)], fill=c, width=sw, joint="curve")
+
+    elif kind == "warn_triangle":
+        d.polygon([pt(12, 3.5), pt(21, 19.5), pt(3, 19.5)], outline=c, width=sw)
+        d.line([pt(12, 9.5), pt(12, 14.0)], fill=c, width=sw)
+        d.ellipse(box(11.1, 16.0, 12.9, 17.8), fill=c)
+
+    elif kind == "mic":
+        d.rounded_rectangle(box(9, 3.5, 15, 13.5), radius=3.0 * u, outline=c, width=sw)
+        d.arc(box(6.2, 6.8, 17.8, 17.2), start=0, end=180, fill=c, width=sw)
+        d.line([pt(12, 17.2), pt(12, 20.5)], fill=c, width=sw)
+        d.line([pt(8.5, 20.5), pt(15.5, 20.5)], fill=c, width=sw)
+
+    elif kind == "sliders":
+        lw = max(2, int(round(1.8 * u)))
+        klw = max(2, int(round(2.1 * u)))
+        for x_pos, ky in [(6.5, 14.5), (12.0, 8.5), (17.5, 13.5)]:
+            d.line([pt(x_pos, 4.5), pt(x_pos, ky - 2.3)], fill=c, width=lw)
+            d.line([pt(x_pos, ky + 2.3), pt(x_pos, 19.5)], fill=c, width=lw)
+            d.line([pt(x_pos - 2.3, ky), pt(x_pos + 2.3, ky)], fill=c, width=klw)
+
+    elif kind == "music_note":
+        d.line([pt(11, 17), pt(11, 5.5)], fill=c, width=sw)
+        d.line([pt(11, 5.5), pt(17.5, 7.2)], fill=c, width=max(2, int(round(2.6 * u))))
+        d.ellipse(box(6.8, 14.2, 12.0, 19.2), fill=c)
+
+    elif kind == "power":
+        d.arc(box(4.5, 4.5, 19.5, 19.5), start=308, end=232, fill=c, width=sw)
+        d.line([pt(12, 3.8), pt(12, 11.8)], fill=c, width=sw)
+
+    elif kind == "headphones":
+        d.arc(box(4.2, 4.5, 19.8, 19.5), start=180, end=360, fill=c, width=sw)
+        d.rounded_rectangle(box(4.0, 12.2, 7.8, 18.8), radius=1.5 * u, outline=c, width=sw)
+        d.rounded_rectangle(box(16.2, 12.2, 20.0, 18.8), radius=1.5 * u, outline=c, width=sw)
+
+    elif kind == "mic_boost":
+        d.rounded_rectangle(box(7.5, 3.8, 12.5, 12.8), radius=2.5 * u, outline=c, width=sw)
+        d.arc(box(5.0, 6.5, 15.0, 15.5), start=0, end=180, fill=c, width=sw)
+        d.line([pt(10, 15.5), pt(10, 19.5)], fill=c, width=sw)
+        d.line([pt(7.2, 19.5), pt(12.8, 19.5)], fill=c, width=sw)
+        # Boost indicator waves on right
+        d.arc(box(14.5, 6.5, 18.5, 11.5), start=300, end=60, fill=c, width=max(2, int(round(1.6 * u))))
+        d.arc(box(15.5, 4.5, 21.5, 13.5), start=300, end=60, fill=c, width=max(2, int(round(1.6 * u))))
+
+    elif kind == "equalizer":
+        bw = max(2, int(round(2.4 * u)))
+        d.line([pt(6.5, 19.0), pt(6.5, 11.5)], fill=c, width=bw)
+        d.line([pt(12.0, 19.0), pt(12.0, 5.0)], fill=c, width=bw)
+        d.line([pt(17.5, 19.0), pt(17.5, 9.0)], fill=c, width=bw)
+
+    elif kind == "help_circle":
+        d.ellipse(box(3.2, 3.2, 20.8, 20.8), outline=c, width=sw)
+        d.arc(box(9.0, 6.8, 15.0, 11.8), start=190, end=40, fill=c, width=sw)
+        d.line([pt(13.8, 11.2), pt(12.0, 13.5)], fill=c, width=sw)
+        d.ellipse(box(11.0, 15.8, 13.0, 17.8), fill=c)
+
+    elif kind == "noise_off":
+        d.ellipse(box(3.2, 3.2, 20.8, 20.8), outline=c, width=sw)
+        d.line([pt(8.5, 9.5), pt(8.5, 14.5)], fill=c, width=max(2, int(round(1.8 * u))))
+        d.line([pt(12.0, 7.2), pt(12.0, 16.8)], fill=c, width=max(2, int(round(1.8 * u))))
+        d.line([pt(15.5, 9.5), pt(15.5, 14.5)], fill=c, width=max(2, int(round(1.8 * u))))
+
+    elif kind == "unfold_more":
+        d.line([pt(7.5, 9.2), pt(12.0, 4.8), pt(16.5, 9.2)], fill=c, width=sw, joint="curve")
+        d.line([pt(7.5, 14.8), pt(12.0, 19.2), pt(16.5, 14.8)], fill=c, width=sw, joint="curve")
+
+    return img.resize((int(size), int(size)), Image.Resampling.LANCZOS)
