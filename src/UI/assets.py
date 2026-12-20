@@ -16,8 +16,8 @@ else:
     # Project root is two levels up from src/UI/
     APP_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
-ICON_PNG_PATH = os.path.join(APP_DIR, "deepnoise-icon.png")
-ICON_ICO_PATH = os.path.join(APP_DIR, "deepnoise.ico")
+ICON_PNG_PATH = os.path.join(APP_DIR, "assets", "images", "deepnoise-icon.png")
+ICON_ICO_PATH = os.path.join(APP_DIR, "assets", "images", "deepnoise.ico")
 
 
 def clean_device_label(name: str) -> str:

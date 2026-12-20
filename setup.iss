@@ -26,7 +26,7 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 OutputDir=dist\installer
 OutputBaseFilename=DeepNoise-v{#MyAppVersion}-Setup
-SetupIconFile=deepnoise.ico
+SetupIconFile=assets\images\deepnoise.ico
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -75,7 +75,7 @@ Source: "drivers\vbcable\*"; DestDir: "{app}\drivers\vbcable"; Flags: ignorevers
 ; Project assets & license
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "deepnoise.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "assets\images\deepnoise.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\deepnoise.ico"; AppUserModelID: "deepnoise.ai.noisecancellation.1"

@@ -186,10 +186,16 @@ class ThemesMixin:
             with dpg.theme_component(dpg.mvChildWindow):
                 dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (28, 30, 36, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_Border, (0, 0, 0, 0))
-                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(13), self.s(8))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(13), self.s(6))
                 dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(8), 0)
                 dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(6))
                 dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 0.0)
+
+        # Table theme with zero vertical cell padding (keeps ImGui default 4px horizontal)
+        # so fixed-height strips center their icon+text rows instead of pushing them down
+        with dpg.theme() as self.theme_table_vflush:
+            with dpg.theme_component(dpg.mvTable):
+                dpg.add_theme_style(dpg.mvStyleVar_CellPadding, 4, 0)
 
         # Body area inside split cards (transparent so outer card rounded bg/border remain intact)
         with dpg.theme() as self.theme_card_subbody:
@@ -365,7 +371,7 @@ class ThemesMixin:
             with dpg.theme_component(dpg.mvChildWindow):
                 dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (14, 15, 19, 245))
                 dpg.add_theme_color(dpg.mvThemeCol_Border, (62, 66, 77, 210))
-                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(12), self.s(6))
+                dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(12), self.s(7))
                 dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(8))
                 dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 1.0)
 

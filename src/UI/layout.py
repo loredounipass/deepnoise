@@ -40,6 +40,17 @@ HOW_TO_USE_STEPS = [
 ]
 
 
+def _open_social_link(url: str):
+    """Builds a DPG-safe callback that opens the given URL.
+
+    DPG invokes callbacks with (sender, app_data, user_data), so a lambda
+    parameter named like the captured URL would be shadowed by user_data=None.
+    """
+    def _callback(sender, app_data, user_data=None):
+        webbrowser.open(url)
+    return _callback
+
+
 class UILayoutMixin:
     """Mixin for main UI layout structure, textures, slide transitions, and viewport setup."""
 
@@ -59,10 +70,10 @@ class UILayoutMixin:
         self.social_textures = {}
         icon_dim = self.s(22)
         social_assets = {
-            "github": ("icon_github", os.path.join(APP_DIR, "github.jfif")),
-            "telegram": ("icon_telegram", os.path.join(APP_DIR, "telegram.jpg")),
-            "tiktok": ("icon_tiktok", os.path.join(APP_DIR, "tiktok.avif")),
-            "instagram": ("icon_instagram", os.path.join(APP_DIR, "instagram.webp")),
+            "github": ("icon_github", os.path.join(APP_DIR, "assets", "images", "github.jfif")),
+            "telegram": ("icon_telegram", os.path.join(APP_DIR, "assets", "images", "telegram.jpg")),
+            "tiktok": ("icon_tiktok", os.path.join(APP_DIR, "assets", "images", "tiktok.avif")),
+            "instagram": ("icon_instagram", os.path.join(APP_DIR, "assets", "images", "instagram.webp")),
         }
         for kind, (tag, path) in social_assets.items():
             try:
@@ -140,6 +151,7 @@ class UILayoutMixin:
             always_use_window_padding=True,
         ):
             with dpg.table(
+                tag=f"status_table{suffix}",
                 header_row=False,
                 policy=dpg.mvTable_SizingStretchProp,
                 borders_innerV=False,
@@ -175,6 +187,7 @@ class UILayoutMixin:
                         dpg.draw_rectangle((self.s(6), cy - bh), (self.s(17), cy + bh), rounding=bh, fill=(116, 120, 132, 235), color=(116, 120, 132, 235))
                         dpg.draw_rectangle((self.s(20), cy - bh), (self.s(28), cy + bh), rounding=bh, fill=(134, 138, 150, 245), color=(134, 138, 150, 245))
                         dpg.draw_rectangle((self.s(31), cy - bh), (self.s(36), cy + bh), rounding=bh, fill=(150, 154, 166, 255), color=(150, 154, 166, 255))
+        dpg.bind_item_theme(f"status_table{suffix}", self.theme_table_vflush)
         dpg.bind_item_theme(pill_tag, self.theme_status_pill)
 
     def _build_footer_bar(self, parent_suffix: str = ""):
@@ -227,7 +240,7 @@ class UILayoutMixin:
                             if kind in self.social_textures:
                                 dpg.add_image_button(
                                     tex,
-                                    callback=lambda s, a, u=url: webbrowser.open(u),
+                                    callback=_open_social_link(url),
                                     tag=btag,
                                     width=btn_dim,
                                     height=btn_dim,
@@ -238,7 +251,7 @@ class UILayoutMixin:
                             else:
                                 dpg.add_button(
                                     label=kind.capitalize(),
-                                    callback=lambda s, a, u=url: webbrowser.open(u),
+                                    callback=_open_social_link(url),
                                     tag=btag,
                                     width=self.s(46),
                                     height=self.s(22),
@@ -573,6 +586,7 @@ class UILayoutMixin:
                                 always_use_window_padding=True,
                             ):
                                 with dpg.table(
+                                    tag="mic_hdr_table",
                                     header_row=False,
                                     policy=dpg.mvTable_SizingStretchProp,
                                     borders_innerV=False,
@@ -594,6 +608,7 @@ class UILayoutMixin:
                                         with dpg.drawlist(width=self.s(14), height=self.s(20)):
                                             dpg.draw_circle((self.s(7), self.s(11)), self.s(5.5), fill=(0, 112, 224, 70), color=(0, 112, 224, 70))
                                             dpg.draw_circle((self.s(7), self.s(11)), self.s(3.0), fill=(0, 112, 224, 255), color=(10, 132, 255, 255))
+                                dpg.bind_item_theme("mic_hdr_table", self.theme_table_vflush)
                             dpg.bind_item_theme("mic_input_head", self.theme_card_subhead)
                             if self.font_header:
                                 dpg.bind_item_font("mic_input_lbl", self.font_header)
@@ -812,6 +827,7 @@ class UILayoutMixin:
                                 always_use_window_padding=True,
                             ):
                                 with dpg.table(
+                                    tag="boost_hdr_table",
                                     header_row=False,
                                     policy=dpg.mvTable_SizingStretchProp,
                                     borders_innerV=False,
@@ -838,6 +854,7 @@ class UILayoutMixin:
                                             height=self.s(23),
                                         )
                                         dpg.bind_item_theme("boost_readout", self.theme_badge_pill)
+                                dpg.bind_item_theme("boost_hdr_table", self.theme_table_vflush)
                             dpg.bind_item_theme("boost_head", self.theme_card_subhead)
 
                             dpg.add_separator()
@@ -906,6 +923,7 @@ class UILayoutMixin:
                                 always_use_window_padding=True,
                             ):
                                 with dpg.table(
+                                    tag="thresh_hdr_table",
                                     header_row=False,
                                     policy=dpg.mvTable_SizingStretchProp,
                                     borders_innerV=False,
@@ -931,6 +949,7 @@ class UILayoutMixin:
                                             height=self.s(23),
                                         )
                                         dpg.bind_item_theme("threshold_readout", self.theme_badge_pill)
+                                dpg.bind_item_theme("thresh_hdr_table", self.theme_table_vflush)
                             dpg.bind_item_theme("threshold_head", self.theme_card_subhead)
 
                             dpg.add_separator()
@@ -996,6 +1015,7 @@ class UILayoutMixin:
                                 always_use_window_padding=True,
                             ):
                                 with dpg.table(
+                                    tag="htu_hdr_table",
                                     header_row=False,
                                     policy=dpg.mvTable_SizingStretchProp,
                                     borders_innerV=False,
@@ -1018,6 +1038,7 @@ class UILayoutMixin:
                                             dpg.add_spacer(height=self.s(3))
                                             dpg.add_text("1 / 3", tag="how_to_use_counter", color=[142, 145, 155])
                                         dpg.bind_item_theme("htu_cnt_wrap", self.theme_status_text_group)
+                                dpg.bind_item_theme("htu_hdr_table", self.theme_table_vflush)
                             dpg.bind_item_theme("how_to_use_head", self.theme_card_subhead)
                             if self.font_header:
                                 dpg.bind_item_font("htu_title_lbl", self.font_header)

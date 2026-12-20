@@ -30,7 +30,7 @@ def get_target_executable() -> tuple[str, str, str]:
         return exe_path, app_dir, ico_path
 
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    ico_path = os.path.join(base_dir, "deepnoise.ico")
+    ico_path = os.path.join(base_dir, "assets", "images", "deepnoise.ico")
 
     # Check dist directory for built executable
     dist_exe = os.path.join(base_dir, "dist", "deepnoise", "DeepNoise.exe")

@@ -66,7 +66,7 @@ class TestUIAssets(unittest.TestCase):
         import os
         from src.UI.assets import prepare_social_icon, APP_DIR
         for kind, fname in [("github", "github.jfif"), ("telegram", "telegram.jpg"), ("tiktok", "tiktok.avif"), ("instagram", "instagram.webp")]:
-            fpath = os.path.join(APP_DIR, fname)
+            fpath = os.path.join(APP_DIR, "assets", "images", fname)
             if os.path.exists(fpath):
                 img = prepare_social_icon(fpath, kind, 24)
                 self.assertEqual(img.size, (24, 24))

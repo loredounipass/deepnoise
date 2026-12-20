@@ -1,4 +1,4 @@
-# -*- mode: python ; coding: utf-8 -*-
+﻿# -*- mode: python ; coding: utf-8 -*-
 import os
 import sys
 
@@ -11,12 +11,12 @@ datas = [
     (os.path.join(project_root, "src", "native", "rnnoise.dll"), os.path.join("src", "native")),
     (os.path.join(project_root, "drivers", "vbcable"), os.path.join("drivers", "vbcable")),
     (os.path.join(project_root, "assets", "fonts"), os.path.join("assets", "fonts")),
-    (os.path.join(project_root, "deepnoise-icon.png"), "."),
-    (os.path.join(project_root, "deepnoise.ico"), "."),
-    (os.path.join(project_root, "tiktok.avif"), "."),
-    (os.path.join(project_root, "instagram.webp"), "."),
-    (os.path.join(project_root, "github.jfif"), "."),
-    (os.path.join(project_root, "telegram.jpg"), "."),
+    (os.path.join(project_root, "assets", "images", "deepnoise-icon.png"), os.path.join("assets", "images")),
+    (os.path.join(project_root, "assets", "images", "deepnoise.ico"), os.path.join("assets", "images")),
+    (os.path.join(project_root, "assets", "images", "tiktok.avif"), os.path.join("assets", "images")),
+    (os.path.join(project_root, "assets", "images", "instagram.webp"), os.path.join("assets", "images")),
+    (os.path.join(project_root, "assets", "images", "github.jfif"), os.path.join("assets", "images")),
+    (os.path.join(project_root, "assets", "images", "telegram.jpg"), os.path.join("assets", "images")),
     (os.path.join(project_root, "CHANGELOG.md"), "."),
     (os.path.join(project_root, "config.json"), "."),
 ]
@@ -103,7 +103,7 @@ exe_gui = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=os.path.join(project_root, "deepnoise.ico"),
+    icon=os.path.join(project_root, "assets", "images", "deepnoise.ico"),
     version=os.path.join(project_root, "build", "version_info.txt"),
     manifest=os.path.join(project_root, "build", "deepnoise.manifest"),
 )
@@ -124,7 +124,7 @@ exe_cli = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=os.path.join(project_root, "deepnoise.ico"),
+    icon=os.path.join(project_root, "assets", "images", "deepnoise.ico"),
     version=os.path.join(project_root, "build", "version_info_cli.txt"),
     manifest=os.path.join(project_root, "build", "deepnoise.manifest"),
 )
