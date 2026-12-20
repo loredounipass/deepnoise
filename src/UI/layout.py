@@ -1419,8 +1419,8 @@ class UILayoutMixin:
         # 1. Button icon overlays
         specs = [
             ("btn_open_settings", "ov_icon_settings", self.s(14), 0.72, "left", self.font_small, self.s(5)),
-            ("btn_toggle", "ov_icon_toggle", self.s(17), 0.535, "left", self.font_btn, self.s(7)),
-            ("btn_voice_test", "ov_icon_voice_test", self.s(17), 0.535, "left", self.font_btn, self.s(7)),
+            ("btn_toggle", "ov_icon_toggle", self.s(17), 0.535, "left", self.font_btn, self.s(11)),
+            ("btn_voice_test", "ov_icon_voice_test", self.s(17), 0.535, "left", self.font_btn, self.s(11)),
             ("btn_how_to_use_next", "ov_icon_next", self.s(13), 0.34, "right", self.font_small, self.s(5)),
         ]
         for btn_tag, ov_tag, icon_sz, align_x, side, font_used, gap in specs:

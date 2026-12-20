@@ -80,6 +80,20 @@ def _image_to_dpg_texture(img: Image.Image) -> list:
     return data
 
 
+def _tight_content_bbox(mask: np.ndarray, min_px: int = 2) -> Tuple[int, int, int, int]:
+    """Tight bounding box of dense content, ignoring isolated noise pixels via row/column projections."""
+    row_counts = mask.sum(axis=1)
+    col_counts = mask.sum(axis=0)
+    rows = np.where(row_counts >= min_px)[0]
+    cols = np.where(col_counts >= min_px)[0]
+    if len(rows) == 0 or len(cols) == 0:
+        rows = np.where(row_counts > 0)[0]
+        cols = np.where(col_counts > 0)[0]
+        if len(rows) == 0 or len(cols) == 0:
+            return None
+    return int(cols.min()), int(rows.min()), int(cols.max()) + 1, int(rows.max()) + 1
+
+
 def prepare_social_icon(path: str, kind: str, target_size: int = 24) -> Image.Image:
     """Processes social media icons to remove background artifacts, strip borders, and scale cleanly."""
     im = Image.open(path).convert("RGBA")
@@ -93,10 +107,9 @@ def prepare_social_icon(path: str, kind: str, target_size: int = 24) -> Image.Im
         arr[:, :, 1] = 220
         arr[:, :, 2] = 230
         im = Image.fromarray(arr)
-        mask = alpha > 10
-        if mask.any():
-            y, x = np.where(mask)
-            im = im.crop((x.min(), y.min(), x.max(), y.max()))
+        bbox = _tight_content_bbox(alpha > 10)
+        if bbox:
+            im = im.crop(bbox)
     elif kind == "telegram":
         # Circular Telegram badge: find non-neutral pixels and mask corners to alpha 0
         color_diff = (np.abs(arr[:, :, 0].astype(int) - arr[:, :, 1].astype(int)) > 20) | (
@@ -120,24 +133,28 @@ def prepare_social_icon(path: str, kind: str, target_size: int = 24) -> Image.Im
             )
             im = im.crop(bbox)
     elif kind == "tiktok":
-        # Remove white outer corners around the circular badge
-        is_bg = (arr[:, :, 0] > 220) & (arr[:, :, 1] > 220) & (arr[:, :, 2] > 220)
+        # Remove white outer corners and faint gray grid artifacts around the badge
+        is_bg = (arr[:, :, 0] > 210) & (arr[:, :, 1] > 210) & (arr[:, :, 2] > 210)
         arr[is_bg, 3] = 0
         im = Image.fromarray(arr)
-        mask = arr[:, :, 3] > 10
-        if mask.any():
-            y, x = np.where(mask)
-            im = im.crop((x.min(), y.min(), x.max(), y.max()))
+        bbox = _tight_content_bbox(arr[:, :, 3] > 10)
+        if bbox:
+            im = im.crop(bbox)
     elif kind == "instagram":
         # Crop transparent margins
-        mask = arr[:, :, 3] > 0
-        if mask.any():
-            y, x = np.where(mask)
-            im = im.crop((x.min(), y.min(), x.max(), y.max()))
+        bbox = _tight_content_bbox(arr[:, :, 3] > 0)
+        if bbox:
+            im = im.crop(bbox)
 
-    im.thumbnail((target_size, target_size), Image.Resampling.LANCZOS)
+    # Normalize: scale content so every icon fills the same inner box (uniform size + centered alignment)
+    inner = max(1, target_size - 2)
+    scale = min(inner / float(im.width), inner / float(im.height))
+    new_w = max(1, int(round(im.width * scale)))
+    new_h = max(1, int(round(im.height * scale)))
+    if (new_w, new_h) != im.size:
+        im = im.resize((new_w, new_h), Image.Resampling.LANCZOS)
     canvas = Image.new("RGBA", (target_size, target_size), (0, 0, 0, 0))
-    offset = ((target_size - im.width) // 2, (target_size - im.height) // 2)
+    offset = ((target_size - new_w) // 2, (target_size - new_h) // 2)
     canvas.paste(im, offset, mask=im)
     return canvas
 
