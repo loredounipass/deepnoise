@@ -9,6 +9,9 @@ __pycache__/
 *.dll
 *.lib
 
+# Bundled native runtime dependencies (required by build/deepnoise.spec)
+!src/native/*.dll
+
 # Distribution / packaging
 dist/
 build/*
