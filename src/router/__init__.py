@@ -46,6 +46,7 @@ from .endpoint_queries import (
     native_get_device_bus_type,
     native_get_cable_capture_guid,
     native_get_physical_capture_guid,
+    native_list_capture_guids,
 )
 from .endpoint_control import (
     native_set_default_endpoint,
@@ -200,35 +201,48 @@ class SmartMicRouter:
                 self.is_swapped = True
                 logger.info(f"Successfully swapped default microphone to: {verify_name} ({verify_guid})")
 
-                # 4. Browser routing — silently update preferences for next browser start
-                #    and detect if running browsers need manual mic change
+                # 4. Browser routing — clear stale pins, detect running browsers that
+                #    need a manual mic change (BEFORE the swap overwrites their prefs),
+                #    then silently update preferences for the next browser start.
                 self._browser_needs_manual_change = False
                 try:
-                    from src.chrome_router import chrome_swap_to_cable, get_running_browsers, check_browsers_need_manual_change
-                    updated, total = chrome_swap_to_cable(cable_guid)
-                    if total > 0:
-                        logger.info(f"Browser routing: Updated {updated}/{total} profiles (takes effect on next browser start)")
-                    # Check if any running browser has a pinned mic (not "Default")
+                    from src.chrome_router import (chrome_swap_to_cable, get_running_browsers,
+                                                    check_browsers_need_manual_change, clean_stale_browser_pins)
+                    # Clear pins pointing to devices that no longer exist (e.g. a virtual
+                    # cable reinstalled with a new endpoint GUID) so browsers follow the
+                    # Windows default again instead of falling back to a physical mic.
+                    stale_cleaned = clean_stale_browser_pins(native_list_capture_guids())
+                    if stale_cleaned:
+                        logger.info(f"Browser routing: Cleaned {stale_cleaned} stale mic pin(s) pointing to nonexistent devices")
+                    # Check running browsers BEFORE the swap overwrites their prefs, so the
+                    # original pinned mic is still visible (fix: detection ordering bug).
                     running = get_running_browsers()
                     if running:
-                        needs_change = check_browsers_need_manual_change()
+                        needs_change = check_browsers_need_manual_change(cable_guid)
                         if needs_change:
                             self._browser_needs_manual_change = True
                             self._browsers_needing_change = needs_change
                             logger.info(f"Browser routing: {', '.join(needs_change)} have a fixed mic selected. "
                                         f"User should set browser mic to 'Default' for auto-routing.")
+                    updated, total = chrome_swap_to_cable(cable_guid)
+                    if total > 0:
+                        logger.info(f"Browser routing: Updated {updated}/{total} profiles (takes effect on next browser start)")
                 except ImportError:
                     try:
-                        from chrome_router import chrome_swap_to_cable, get_running_browsers, check_browsers_need_manual_change
-                        updated, total = chrome_swap_to_cable(cable_guid)
-                        if total > 0:
-                            logger.info(f"Browser routing: Updated {updated}/{total} profiles")
+                        from chrome_router import (chrome_swap_to_cable, get_running_browsers,
+                                                    check_browsers_need_manual_change, clean_stale_browser_pins)
+                        stale_cleaned = clean_stale_browser_pins(native_list_capture_guids())
+                        if stale_cleaned:
+                            logger.info(f"Browser routing: Cleaned {stale_cleaned} stale mic pin(s)")
                         running = get_running_browsers()
                         if running:
-                            needs_change = check_browsers_need_manual_change()
+                            needs_change = check_browsers_need_manual_change(cable_guid)
                             if needs_change:
                                 self._browser_needs_manual_change = True
                                 self._browsers_needing_change = needs_change
+                        updated, total = chrome_swap_to_cable(cable_guid)
+                        if total > 0:
+                            logger.info(f"Browser routing: Updated {updated}/{total} profiles")
                     except Exception as e:
                         logger.debug(f"Browser routing not available: {e}")
                 except Exception as e:

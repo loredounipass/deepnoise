@@ -6,7 +6,7 @@ hardware bus enumeration, and cable/physical capture GUID resolution.
 import sys
 import ctypes
 from ctypes import wintypes
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 from .com_types import (
     ole32,
@@ -357,6 +357,64 @@ def native_get_cable_capture_guid() -> Optional[str]:
     except Exception as e:
         logger.debug(f"native_get_cable_capture_guid exception: {e}")
         return None
+    finally:
+        _release_com_ptr(pCol)
+        _release_com_ptr(pEnum)
+
+
+def native_list_capture_guids() -> List[str]:
+    """
+    Returns the endpoint GUIDs of all currently active capture devices.
+    Used to validate browser-pinned mic GUIDs: a virtual-cable reinstall changes
+    the endpoint GUID, leaving stale pins in browser Preferences that point to a
+    device that no longer exists (causing the browser to fall back to a physical mic).
+    """
+    if sys.platform != 'win32' or not ole32:
+        return []
+
+    guids: List[str] = []
+    pEnum = None
+    pCol = None
+    try:
+        _safe_co_initialize()
+        pEnum = ctypes.c_void_p()
+        if ole32.CoCreateInstance(ctypes.byref(CLSID_MMDeviceEnumerator), None, 1 | 2 | 4, ctypes.byref(IID_IMMDeviceEnumerator), ctypes.byref(pEnum)) != 0 or not pEnum:
+            return []
+
+        enum_vtable = ctypes.cast(ctypes.cast(pEnum, ctypes.POINTER(ctypes.c_void_p)).contents, ctypes.POINTER(ctypes.c_void_p))
+        EnumAudioEndpoints = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_int, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p))(enum_vtable[3])
+
+        pCol = ctypes.c_void_p()
+        # eCapture = 1, DEVICE_STATE_ACTIVE = 1
+        if EnumAudioEndpoints(pEnum, 1, 1, ctypes.byref(pCol)) != 0 or not pCol:
+            return []
+
+        col_vtable = ctypes.cast(ctypes.cast(pCol, ctypes.POINTER(ctypes.c_void_p)).contents, ctypes.POINTER(ctypes.c_void_p))
+        GetCount = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(wintypes.UINT))(col_vtable[3])
+        Item = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, wintypes.UINT, ctypes.POINTER(ctypes.c_void_p))(col_vtable[4])
+
+        count = wintypes.UINT()
+        GetCount(pCol, ctypes.byref(count))
+
+        for i in range(count.value):
+            pDev = ctypes.c_void_p()
+            if Item(pCol, i, ctypes.byref(pDev)) == 0 and pDev:
+                try:
+                    dev_vtable = ctypes.cast(ctypes.cast(pDev, ctypes.POINTER(ctypes.c_void_p)).contents, ctypes.POINTER(ctypes.c_void_p))
+                    GetId = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR))(dev_vtable[5])
+                    pStr = wintypes.LPWSTR()
+                    try:
+                        if GetId(pDev, ctypes.byref(pStr)) == 0 and pStr.value:
+                            guids.append(str(pStr.value))
+                    finally:
+                        if pStr.value and ole32 and hasattr(ole32, 'CoTaskMemFree'):
+                            ole32.CoTaskMemFree(pStr)
+                finally:
+                    _release_com_ptr(pDev)
+        return guids
+    except Exception as e:
+        logger.debug(f"native_list_capture_guids exception: {e}")
+        return []
     finally:
         _release_com_ptr(pCol)
         _release_com_ptr(pEnum)

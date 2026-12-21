@@ -422,11 +422,45 @@ def get_running_browsers() -> List[str]:
         return []
 
 
-def check_browsers_need_manual_change() -> List[str]:
+def clean_stale_browser_pins(valid_capture_guids: Optional[List[str]]) -> int:
     """
-    Checks which running browsers have a specific (non-Default) microphone
-    pinned in their settings. These browsers won't follow the Windows
-    system default change and need the user to set mic to "Default".
+    Clears browser mic pins that are GUIDs no longer resolving to an active capture
+    device. A virtual-cable reinstall changes the endpoint GUID, leaving stale pins
+    that make the browser fall back to a physical mic (bypassing DeepNoise routing).
+
+    Runs across ALL profiles (running or not). Returns the number of pins cleared.
+    """
+    if not valid_capture_guids:
+        return 0
+    valid_lower = {g.lower() for g in valid_capture_guids}
+    cleaned = 0
+    for browser_key, display_name, profile_dir in _get_all_browser_profiles():
+        prefs = _read_prefs(profile_dir)
+        if prefs is None:
+            continue
+        media = prefs.get("media", {})
+        default_device = media.get("default_audio_capture_device", "")
+        dev_lower = default_device.lower()
+        # Only GUID-format pins can be validated; empty or cable-named pins are left alone
+        if dev_lower.startswith("{") and dev_lower not in valid_lower and not _is_cable_output_name(default_device):
+            media["default_audio_capture_device"] = ""
+            if _write_prefs(profile_dir, prefs):
+                cleaned += 1
+                logger.info(f"Browser routing: cleared stale mic pin in {display_name} "
+                            f"profile '{os.path.basename(profile_dir)}'")
+    return cleaned
+
+
+def check_browsers_need_manual_change(cable_guid: Optional[str] = None) -> List[str]:
+    """
+    Checks which running browsers have a specific (non-Default, non-cable) microphone
+    pinned. Those browsers won't follow the Windows system default change and need the
+    user to set mic to "Default".
+
+    FIX (bug 2): compares the pin against the actual cable endpoint GUID (and cable
+    names) instead of a "cable" substring — the swap writes a GUID
+    ({0.0.1.00000000}.{...}) that does not contain the word "cable", which previously
+    caused false positives flagging correctly-routed browsers.
 
     Returns list of browser display names that need manual change.
     """
@@ -435,6 +469,7 @@ def check_browsers_need_manual_change() -> List[str]:
     if not running:
         return []
 
+    cable_lower = cable_guid.lower() if cable_guid else None
     running_set = set(running)
     for browser_key, display_name, rel_path, _proc in CHROMIUM_BROWSERS:
         if display_name not in running_set:
@@ -447,11 +482,16 @@ def check_browsers_need_manual_change() -> List[str]:
             media = prefs.get("media", {})
             default_device = media.get("default_audio_capture_device", "")
             # Empty string or missing = using system default (good!)
-            # Non-empty and not containing "cable" = pinned to specific mic (needs change)
-            if default_device and "cable" not in default_device.lower():
-                if display_name not in needs_change:
-                    needs_change.append(display_name)
-                break
+            if not default_device:
+                continue
+            dev_lower = default_device.lower()
+            # Already routed to the cable (GUID match or cable name) = good
+            if (cable_lower and dev_lower == cable_lower) or _is_cable_output_name(default_device):
+                continue
+            # Pinned to a specific current mic -> needs manual change
+            if display_name not in needs_change:
+                needs_change.append(display_name)
+            break
     return needs_change
 
 

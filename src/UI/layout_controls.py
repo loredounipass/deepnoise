@@ -9,6 +9,12 @@ import time
 
 import dearpygui.dearpygui as dpg
 
+# Optical lift factor for button icon overlays: ImGui centers the button's text
+# layout box, but cap-height glyphs of uppercase labels sit above that box center
+# (the baseline rests near the box bottom). Lift ~= (font_size - cap_height)/2.
+_ICON_OPTICAL_LIFT = 0.135
+
+
 class LayoutControlsMixin:
     """Mixin for custom controls and per-frame animation synchronization."""
 
@@ -174,7 +180,7 @@ class LayoutControlsMixin:
             text_x = bmin[0] + max(0.0, (bsize[0] - tw) * align_x)
 
             ix0 = (text_x - gap - icon_sz) if side == "left" else (text_x + tw + gap)
-            iy0 = bmin[1] + (bsize[1] - icon_sz) * 0.5
+            iy0 = bmin[1] + (bsize[1] - icon_sz) * 0.5 - icon_sz * _ICON_OPTICAL_LIFT
             ix1 = ix0 + icon_sz
             iy1 = iy0 + icon_sz
 

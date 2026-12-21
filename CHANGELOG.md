@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- **Browser microphone routing edge case in web calls (Facebook, Lionbridge, WebRTC)**:
+  Noise cancellation appeared inactive when *joining a call with DeepNoise already running*, yet worked when *toggled on mid-call*. Three root causes, all resolved:
+  - **Stale virtual-cable pins** — Reinstalling VB-Cable changes its CoreAudio endpoint GUID, leaving stale `default_audio_capture_device` pins in Chromium browser `Preferences` that point to a device which no longer exists. The browser then falls back to a physical microphone, silently bypassing DeepNoise. Added `native_list_capture_guids()` (active eCapture enumeration via `IMMDeviceEnumerator`) and `clean_stale_browser_pins()`, which now run automatically on every swap to clear any pin that does not resolve to a current capture device.
+  - **Detection ordering bug** — `check_browsers_need_manual_change()` ran *after* `chrome_swap_to_cable()` had already overwritten the browser Preferences, so the originally pinned microphone was no longer visible to the check. The detection now runs *before* the swap overwrites the Preferences.
+  - **GUID false positives** — The manual-change check searched for the substring `"cable"` inside `default_audio_capture_device`, but the swap writes an endpoint GUID (`{0.0.1.00000000}.{...}`) that does not contain the word "cable". Correctly routed browsers were therefore falsely flagged as "pinned". The check now compares against the actual cable endpoint GUID (and known cable device names).
+- **Button icon vertical misalignment** — The microphone icon overlay on the CANCEL NOISE and voice-test buttons rendered lower than the label text. ImGui vertically centers the button's text *layout box*, but cap-height glyphs of uppercase labels sit above that box center (the baseline rests near the box bottom). Added an optical lift (`_ICON_OPTICAL_LIFT ≈ (font_size − cap_height) / 2`) so icon overlays align with the text's visual center.
+
+### Changed
+
+- **Headless CLI batch processor** — Ported two fixes from the sibling codebase: a buffer-copy safety fix in mono batch export (`process_mono_frame` may return a reused buffer, risking corrupted output) and the pre-clip knee raised to `0.95` via `PRECLIP_KNEE_DEFAULT` (`0.75` saturated speech peaks before RNNoise). Declared the previously-missing `miniaudio` runtime dependency so `deepnoise-cli.exe` bundles and runs correctly.
+- **Architecture modularization** — Split `src/UI/layout.py` (1816 lines) into a composition root plus six technical sub-mixin files (`layout_textures`, `layout_chrome`, `layout_main_view`, `layout_settings_view`, `layout_controls`, `layout_viewport`), and `src/router.py` (930 lines) into the `src/router/` package (`log_config`, `com_types`, `endpoint_queries`, `endpoint_control`). Bundled the native `src/native/*.dll` runtime dependencies.
+- **Documentation site** — Enterprise liquid-glass redesign aligned with the app branding: ambient binary-sea wave animation, brand-aligned SVG icon set, gradient-lit cards, and Inter typography.
+
+---
+
 ## [1.4.0] - 2026-11-14
 
 - **UI Architecture Modularization (`src.UI` Package)**:
