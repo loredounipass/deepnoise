@@ -106,6 +106,9 @@
 </head>
 <body>
 
+  <!-- Ambient binary-sea background (decorative) -->
+  <canvas id="binary-sea" aria-hidden="true"></canvas>
+
   <!-- Top Nav -->
   <header>
     <div class="container nav">
@@ -183,7 +186,7 @@
       <div class="noise-grid">
         <div class="noise-card">
           <div class="noise-card-header">
-            <span>💨</span>
+            <span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.59 4.59A2 2 0 1 1 11 8H2"/><path d="M12.59 19.41A2 2 0 1 0 14 16H2"/><path d="M17.73 7.73A2.5 2.5 0 1 1 19.5 12H2"/></svg></span>
             <span>Fans, AC & Cooling Pads</span>
           </div>
           <div class="noise-desc">
@@ -194,7 +197,7 @@
 
         <div class="noise-card">
           <div class="noise-card-header">
-            <span>⌨️</span>
+            <span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6.5" width="19" height="11" rx="2.5"/><path d="M6 10h.01M9.33 10h.01M12.67 10h.01M16 10h.01M6 13.5h.01M18 13.5h.01M9.33 13.5h5.34"/></svg></span>
             <span>Mechanical Keys & Clicks</span>
           </div>
           <div class="noise-desc">
@@ -205,7 +208,7 @@
 
         <div class="noise-card">
           <div class="noise-card-header">
-            <span>🔊</span>
+            <span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6.5 8.5H3v7h3.5L11 19V5z"/><path d="M15 9.5a3.5 3.5 0 0 1 0 5"/><path d="M17.8 7a7.5 7.5 0 0 1 0 10"/></svg></span>
             <span>Desk Bumps & Low Rumble</span>
           </div>
           <div class="noise-desc">
@@ -216,7 +219,7 @@
 
         <div class="noise-card">
           <div class="noise-card-header">
-            <span>🗣️</span>
+            <span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg></span>
             <span>Room Chatter, Pets & Voices</span>
           </div>
           <div class="noise-desc">
@@ -249,38 +252,38 @@
 
       <div class="setup-grid">
         <div class="setup-card">
-          <h3>🎮 Steam Voice Chat</h3>
+          <h3><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="7.5" width="19" height="9.5" rx="4.75"/><path d="M7 10.5v3.5M5.25 12.25h3.5"/><path d="M15.75 11h.01M18.25 13h.01"/></svg></span>Steam Voice Chat</h3>
           <ol>
             <li>Open Steam ➔ <strong>Settings</strong> ➔ <strong>Voice</strong>.</li>
             <li>Set <strong>Voice Input Device</strong> to <strong>Default</strong> (or <strong>CABLE Output</strong>).</li>
             <li>Turn <strong>OFF</strong> Steam's built-in <em>Noise Cancellation</em>.</li>
           </ol>
           <div class="setup-tip">
-            💡 Steam's built-in noise cancellation can double-process audio and cause robotic distortion. Turn it off and let DeepNoise handle it cleanly.
+            <svg class="tip-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 21.5h4"/><path d="M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.5.37.8.92.87 1.54l.08.66h5.7l.08-.66c.07-.62.37-1.17.87-1.54A6.5 6.5 0 0 0 12 2.5z"/></svg> Steam's built-in noise cancellation can double-process audio and cause robotic distortion. Turn it off and let DeepNoise handle it cleanly.
           </div>
         </div>
 
         <div class="setup-card">
-          <h3>💼 Online Work & Web Apps (Meet, Zoom, Teams)</h3>
+          <h3><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="7" width="19" height="12.5" rx="2.5"/><path d="M8.5 7V5.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2V7"/><path d="M2.5 12.5h19"/></svg></span>Online Work & Web Apps (Meet, Zoom, Teams)</h3>
           <ol>
             <li>Open audio settings in your browser or meeting app (Google Meet, Zoom, Teams, WebRTC).</li>
             <li>Set <strong>Microphone / Input Device</strong> to <strong>Default</strong> (or <strong>CABLE Output</strong>).</li>
             <li>Turn <strong>OFF</strong> any built-in web or software noise suppression to prevent double-filtering.</li>
           </ol>
           <div class="setup-tip">
-            💡 DeepNoise operates system-wide across all web browsers and calling platforms, delivering studio-clear voice with zero latency.
+            <svg class="tip-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 21.5h4"/><path d="M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.5.37.8.92.87 1.54l.08.66h5.7l.08-.66c.07-.62.37-1.17.87-1.54A6.5 6.5 0 0 0 12 2.5z"/></svg> DeepNoise operates system-wide across all web browsers and calling platforms, delivering studio-clear voice with zero latency.
           </div>
         </div>
 
         <div class="setup-card">
-          <h3>🏆 PC Games (CS2, Valorant, Dota, Apex)</h3>
+          <h3><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg></span>PC Games (CS2, Valorant, Dota, Apex)</h3>
           <ol>
             <li>Go to in-game <strong>Audio / Voice Settings</strong>.</li>
             <li>Verify input device is set to <strong>Default System Device</strong> or <strong>CABLE Output</strong>.</li>
             <li>Speak freely — all teammates will hear clean, noise-free audio!</li>
           </ol>
           <div class="setup-tip">
-            💡 Zero GPU usage means your framerates and frametimes remain 100% unaffected.
+            <svg class="tip-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 21.5h4"/><path d="M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.5.37.8.92.87 1.54l.08.66h5.7l.08-.66c.07-.62.37-1.17.87-1.54A6.5 6.5 0 0 0 12 2.5z"/></svg> Zero GPU usage means your framerates and frametimes remain 100% unaffected.
           </div>
         </div>
       </div>
@@ -290,6 +293,7 @@
       </p>
       <p style="color: var(--muted); font-size: 0.95rem;">
         <em>Note: The installer bundles the standard VB-Audio Virtual Cable driver. You can untick it during setup if you already have it installed.</em>
+      </p>
     </section>
 
     <!-- Headless CLI Batch Cleaner -->
@@ -301,7 +305,7 @@
 
       <div class="setup-grid" style="margin-top: 18px;">
         <div class="setup-card">
-          <h3>⚡ Quick Clean</h3>
+          <h3><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></span>Quick Clean</h3>
           <p class="setup-card-desc">Clean single audio files or specify custom output destinations:</p>
           
           <div class="cli-snippet">
@@ -328,7 +332,7 @@
         </div>
 
         <div class="setup-card">
-          <h3>📁 Batch Directory</h3>
+          <h3><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg></span>Batch Directory</h3>
           <p class="setup-card-desc">Process all WAV, MP3, FLAC, and OGG files in a folder:</p>
 
           <div class="cli-snippet">
@@ -344,7 +348,7 @@
         </div>
 
         <div class="setup-card">
-          <h3>🎧 Stereo & Music Mode</h3>
+          <h3><span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 14v-1.5a7.5 7.5 0 0 1 15 0V14"/><rect x="3.4" y="13.2" width="4.4" height="7" rx="2.1"/><rect x="16.2" y="13.2" width="4.4" height="7" rx="2.1"/></svg></span>Stereo & Music Mode</h3>
           <p class="setup-card-desc">Linked-stereo gating and natural musical sustain:</p>
 
           <div class="cli-snippet">
@@ -614,6 +618,193 @@
       try { document.execCommand('copy'); } catch(e) {}
       document.body.removeChild(ta);
     }
+  </script>
+
+  <!-- Binary-sea wave animation (brand ambient background) -->
+  <script>
+    (function () {
+      var canvas = document.getElementById('binary-sea');
+      if (!canvas || !canvas.getContext) return;
+      var ctx = canvas.getContext('2d');
+      var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      var W = 0, H = 0, DPR = 1;
+      var layers = [];
+      var t = 0;
+      var lastFrame = 0;
+      var flipAcc = 0;
+      var rafId = null;
+
+      // Ocean swell definitions (back to front): horizon position, swell amplitude,
+      // drift speed (CSS px/s), glyph size, foam/body alpha, brand-blue tint,
+      // glyph spacing, and water fade depth
+      var LAYER_DEFS = [
+        { yF: 0.24, amp: 14, speed: 8,  size: 11, foam: 0.050, body: 0.022, rgb: '40,120,220', gap: 30, depth: 260 },
+        { yF: 0.40, amp: 22, speed: 14, size: 12, foam: 0.070, body: 0.032, rgb: '20,120,230', gap: 28, depth: 280 },
+        { yF: 0.54, amp: 30, speed: 20, size: 13, foam: 0.090, body: 0.042, rgb: '10,132,255', gap: 26, depth: 300 },
+        { yF: 0.68, amp: 38, speed: 27, size: 14, foam: 0.115, body: 0.052, rgb: '10,132,255', gap: 24, depth: 320 },
+        { yF: 0.82, amp: 46, speed: 35, size: 16, foam: 0.150, body: 0.062, rgb: '30,140,255', gap: 22, depth: 340 },
+        { yF: 0.94, amp: 26, speed: 44, size: 13, foam: 0.100, body: 0.048, rgb: '80,170,255', gap: 26, depth: 260 }
+      ];
+
+      function buildLayers() {
+        layers = [];
+        for (var i = 0; i < LAYER_DEFS.length; i++) {
+          var d = LAYER_DEFS[i];
+          var gapPx = d.gap * DPR;
+          var count = Math.ceil(W / gapPx) + 2;
+          var glyphs = new Array(count);
+          for (var j = 0; j < count; j++) glyphs[j] = Math.random() < 0.5 ? '0' : '1';
+          var subGap = gapPx * 1.7;
+          var subCount = Math.ceil(W / subGap) + 2;
+          var subGlyphs = new Array(subCount);
+          for (var k = 0; k < subCount; k++) subGlyphs[k] = Math.random() < 0.5 ? '0' : '1';
+          var baseY = H * d.yF;
+          var ampTotal = d.amp * DPR * 1.58;
+          var grad = ctx.createLinearGradient(0, baseY - ampTotal, 0, baseY - ampTotal + d.depth * DPR);
+          grad.addColorStop(0, 'rgba(' + d.rgb + ',' + d.body + ')');
+          grad.addColorStop(0.55, 'rgba(' + d.rgb + ',' + (d.body * 0.45).toFixed(3) + ')');
+          grad.addColorStop(1, 'rgba(' + d.rgb + ',0)');
+          layers.push({
+            baseY: baseY,
+            amp: d.amp * DPR,
+            speed: d.speed,
+            sizePx: d.size * DPR,
+            foamAlpha: d.foam,
+            rgb: d.rgb,
+            gapPx: gapPx, count: count, glyphs: glyphs,
+            subGap: subGap, subCount: subCount, subGlyphs: subGlyphs,
+            grad: grad,
+            phase: Math.random() * Math.PI * 2,
+            phase2: Math.random() * Math.PI * 2,
+            phase3: Math.random() * Math.PI * 2
+          });
+        }
+      }
+
+      // Composite ocean surface: traveling long swell + opposing cross swell + fine ripple
+      function surfaceY(L, x) {
+        var xc = x / DPR;
+        return L.baseY
+          + L.amp * Math.sin((xc + t * L.speed) * 0.0021 + L.phase)
+          + L.amp * 0.40 * Math.sin((xc - t * L.speed * 0.6) * 0.0047 + L.phase2)
+          + L.amp * 0.18 * Math.sin((xc + t * L.speed * 1.4) * 0.0093 + L.phase3);
+      }
+
+      function drawFrame() {
+        ctx.clearRect(0, 0, W, H);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        for (var i = 0; i < layers.length; i++) {
+          var L = layers[i];
+          ctx.font = '600 ' + L.sizePx + 'px Consolas, Menlo, monospace';
+
+          // Water body: fill below the surface with a depth-fading gradient,
+          // then stroke the surface as a crest highlight line
+          var step = 10 * DPR;
+          ctx.beginPath();
+          ctx.moveTo(-step, surfaceY(L, -step));
+          for (var x = 0; x < W + step; x += step) {
+            ctx.lineTo(x, surfaceY(L, x));
+          }
+          ctx.lineTo(W + step, surfaceY(L, W + step));
+          ctx.lineTo(W + step, H + step);
+          ctx.lineTo(-step, H + step);
+          ctx.closePath();
+          ctx.fillStyle = L.grad;
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(' + L.rgb + ',' + (L.foamAlpha * 0.85).toFixed(3) + ')';
+          ctx.lineWidth = Math.max(1, DPR * 0.9);
+          ctx.stroke();
+
+          // Foam: binary glyphs riding the wave surface, brighter at crests
+          var total = L.gapPx * L.count;
+          var drift = (t * L.speed * DPR) % total;
+          for (var j = 0; j < L.count; j++) {
+            var fx = (j * L.gapPx - drift) % total;
+            if (fx < 0) fx += total;
+            fx -= L.gapPx;
+            if (fx < -L.sizePx || fx > W + L.sizePx) continue;
+            var sy = surfaceY(L, fx);
+            var lift = (L.baseY - sy) / (L.amp * 1.58);
+            var crest = 0.55 + 0.45 * Math.max(0, Math.min(1, lift * 0.5 + 0.5));
+            ctx.fillStyle = 'rgba(' + L.rgb + ',' + (L.foamAlpha * crest).toFixed(3) + ')';
+            ctx.fillText(L.glyphs[j], fx, sy - L.sizePx * 0.35);
+          }
+
+          // Submerged binary texture: one sparse row drifting below the surface
+          var subTotal = L.subGap * L.subCount;
+          var subDrift = (t * L.speed * 0.8 * DPR) % subTotal;
+          for (var k = 0; k < L.subCount; k++) {
+            var sx = (k * L.subGap - subDrift) % subTotal;
+            if (sx < 0) sx += subTotal;
+            sx -= L.subGap;
+            if (sx < -L.sizePx || sx > W + L.sizePx) continue;
+            var syy = surfaceY(L, sx) + L.sizePx * 1.6;
+            ctx.fillStyle = 'rgba(' + L.rgb + ',' + (L.foamAlpha * 0.38).toFixed(3) + ')';
+            ctx.fillText(L.subGlyphs[k], sx, syy);
+          }
+        }
+      }
+
+      // Subtle digital shimmer: flip a small random subset of glyphs periodically
+      function flipGlyphs() {
+        for (var i = 0; i < layers.length; i++) {
+          var L = layers[i];
+          var flips = Math.max(1, Math.floor(L.count * 0.02));
+          for (var f = 0; f < flips; f++) {
+            var idx = (Math.random() * L.count) | 0;
+            L.glyphs[idx] = L.glyphs[idx] === '0' ? '1' : '0';
+          }
+        }
+      }
+
+      function loop(now) {
+        rafId = requestAnimationFrame(loop);
+        if (now - lastFrame < 33) return; // ~30fps cap
+        var dt = (now - lastFrame) / 1000;
+        lastFrame = now;
+        t += dt;
+        flipAcc += dt;
+        if (flipAcc >= 0.15) { flipAcc = 0; flipGlyphs(); }
+        drawFrame();
+      }
+
+      function start() {
+        if (rafId === null && !reduceMotion) {
+          lastFrame = performance.now();
+          rafId = requestAnimationFrame(loop);
+        }
+      }
+
+      function stop() {
+        if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; }
+      }
+
+      function resize() {
+        DPR = Math.min(window.devicePixelRatio || 1, 1.5);
+        W = Math.floor(window.innerWidth * DPR);
+        H = Math.floor(window.innerHeight * DPR);
+        canvas.width = W;
+        canvas.height = H;
+        canvas.style.width = window.innerWidth + 'px';
+        canvas.style.height = window.innerHeight + 'px';
+        buildLayers();
+        if (reduceMotion) drawFrame();
+      }
+
+      window.addEventListener('resize', resize);
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) stop(); else start();
+      });
+
+      resize();
+      if (reduceMotion) {
+        drawFrame(); // static single frame for reduced-motion users
+      } else {
+        start();
+      }
+    })();
   </script>
 </body>
 </html>
