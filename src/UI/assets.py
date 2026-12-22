@@ -133,11 +133,15 @@ def prepare_social_icon(path: str, kind: str, target_size: int = 24) -> Image.Im
             )
             im = im.crop(bbox)
     elif kind == "tiktok":
-        # Remove white outer corners and faint gray grid artifacts around the badge
-        is_bg = (arr[:, :, 0] > 210) & (arr[:, :, 1] > 210) & (arr[:, :, 2] > 210)
-        arr[is_bg, 3] = 0
+        # TikTok note is black-on-white; convert to clean light silhouette for the dark footer
+        gray = np.array(im.convert("L"))
+        alpha = np.clip((220 - gray.astype(float)) / 70.0 * 255.0, 0, 255).astype(np.uint8)
+        arr[:, :, 3] = alpha
+        arr[:, :, 0] = 215
+        arr[:, :, 1] = 220
+        arr[:, :, 2] = 230
         im = Image.fromarray(arr)
-        bbox = _tight_content_bbox(arr[:, :, 3] > 10)
+        bbox = _tight_content_bbox(alpha > 30)
         if bbox:
             im = im.crop(bbox)
     elif kind == "instagram":

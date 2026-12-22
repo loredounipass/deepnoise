@@ -71,7 +71,7 @@ class LayoutSettingsViewMixin:
                 borders_outerH=False,
             ):
                 dpg.add_table_column(init_width_or_weight=1.0)
-                dpg.add_table_column(width_fixed=True, init_width_or_weight=self.s(92))
+                dpg.add_table_column(width_fixed=True, init_width_or_weight=self.s(192))
                 with dpg.table_row():
                     with dpg.group(horizontal=True, tag="settings_hdr_left"):
                         b_back = dpg.add_image_button(
@@ -91,6 +91,16 @@ class LayoutSettingsViewMixin:
                     dpg.bind_item_theme("settings_hdr_left", self.theme_footer_row)
 
                     with dpg.group(horizontal=True, tag="settings_hdr_right"):
+                        dpg.add_button(
+                            label="Donations",
+                            tag="btn_open_donations",
+                            callback=self.open_donations,
+                            width=self.s(96),
+                            height=self.s(29),
+                        )
+                        dpg.bind_item_theme("btn_open_donations", self.theme_header_settings_btn)
+                        if self.font_small:
+                            dpg.bind_item_font("btn_open_donations", self.font_small)
                         self._build_window_controls("_settings")
                     dpg.bind_item_theme("settings_hdr_right", self.theme_footer_row)
         dpg.bind_item_theme("settings_header_bar", self.theme_header_bar)

@@ -59,6 +59,8 @@ class LayoutViewportMixin:
                 ("ov_icon_voice_test", "ui_icon_headphones_white"),
                 ("ov_icon_next", "ui_icon_chevron_right"),
                 ("ov_icon_unfold", "ui_icon_unfold_more"),
+                ("ov_icon_donations_main", "ui_icon_gift"),
+                ("ov_icon_donations", "ui_icon_gift"),
             ]:
                 if dpg.does_item_exist(tex_tag):
                     dpg.draw_image(tex_tag, [0, 0], [1, 1], tag=draw_tag, show=False)

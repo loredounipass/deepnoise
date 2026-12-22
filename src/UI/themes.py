@@ -61,9 +61,9 @@ class ThemesMixin:
         # Global dark Apple Liquid Glass base theme
         with dpg.theme() as self.global_theme:
             with dpg.theme_component(dpg.mvAll):
-                dpg.add_theme_color(dpg.mvThemeCol_WindowBg, (27, 29, 34, 252))
+                dpg.add_theme_color(dpg.mvThemeCol_WindowBg, (27, 29, 34, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (35, 38, 45, 255))
-                dpg.add_theme_color(dpg.mvThemeCol_PopupBg, (28, 30, 35, 252))
+                dpg.add_theme_color(dpg.mvThemeCol_PopupBg, (28, 30, 35, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_Border, (64, 68, 79, 215))
                 dpg.add_theme_color(dpg.mvThemeCol_BorderShadow, (0, 0, 0, 0))
                 dpg.add_theme_color(dpg.mvThemeCol_FrameBg, (15, 16, 20, 255))
@@ -245,7 +245,7 @@ class ThemesMixin:
         # Header Settings button
         with dpg.theme() as self.theme_header_settings_btn:
             with dpg.theme_component(dpg.mvButton):
-                dpg.add_theme_color(dpg.mvThemeCol_Button, (38, 41, 48, 240))
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (38, 41, 48, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (51, 55, 64, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (44, 47, 55, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_Border, (67, 71, 82, 225))
@@ -258,7 +258,7 @@ class ThemesMixin:
         # Recessed pill container for window controls (-, □, ×)
         with dpg.theme() as self.theme_win_ctrl_pill:
             with dpg.theme_component(dpg.mvChildWindow):
-                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (14, 15, 19, 235))
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (14, 15, 19, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_Border, (64, 68, 79, 215))
                 dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(5), self.s(3))
                 dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(4), 0)
@@ -289,7 +289,7 @@ class ThemesMixin:
         # Settings header back arrow square button
         with dpg.theme() as self.theme_back_btn:
             with dpg.theme_component(dpg.mvImageButton):
-                dpg.add_theme_color(dpg.mvThemeCol_Button, (38, 41, 48, 240))
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (38, 41, 48, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (51, 55, 64, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (44, 47, 55, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_Border, (67, 71, 82, 225))
@@ -300,7 +300,7 @@ class ThemesMixin:
         # Recessed Actions Dock container wrapping CANCEL NOISE + Hear Myself
         with dpg.theme() as self.theme_actions_dock:
             with dpg.theme_component(dpg.mvChildWindow):
-                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (18, 20, 25, 245))
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (18, 20, 25, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_Border, (62, 66, 77, 215))
                 dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(10), self.s(10))
                 dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(8), 0)
@@ -334,7 +334,7 @@ class ThemesMixin:
         # Banner install button theme
         with dpg.theme() as self.theme_banner_btn:
             with dpg.theme_component(dpg.mvButton):
-                dpg.add_theme_color(dpg.mvThemeCol_Button, (44, 47, 55, 240))
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (44, 47, 55, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (61, 65, 76, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (38, 41, 48, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_Border, (145, 95, 35, 220))
@@ -345,7 +345,7 @@ class ThemesMixin:
         # Status card child window themes (OK green & Warning amber)
         with dpg.theme() as self.theme_status_card_ok:
             with dpg.theme_component(dpg.mvChildWindow):
-                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (19, 46, 32, 245))
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (19, 46, 32, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_Border, (52, 106, 75, 220))
                 dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(14), self.s(9))
                 dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(8))
@@ -353,7 +353,7 @@ class ThemesMixin:
 
         with dpg.theme() as self.theme_status_card_warn:
             with dpg.theme_component(dpg.mvChildWindow):
-                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (52, 35, 16, 245))
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (52, 35, 16, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_Border, (145, 95, 35, 220))
                 dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(14), self.s(9))
                 dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(8))
@@ -369,7 +369,7 @@ class ThemesMixin:
         # Bottom status pill box (Main & Settings view)
         with dpg.theme() as self.theme_status_pill:
             with dpg.theme_component(dpg.mvChildWindow):
-                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (14, 15, 19, 245))
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (14, 15, 19, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_Border, (62, 66, 77, 210))
                 dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(12), self.s(7))
                 dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(8))
@@ -391,7 +391,7 @@ class ThemesMixin:
         # Boost segmented tray
         with dpg.theme() as self.theme_boost_tray:
             with dpg.theme_component(dpg.mvChildWindow):
-                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (14, 15, 19, 245))
+                dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (14, 15, 19, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_Border, (58, 62, 72, 210))
                 dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, self.s(4), self.s(4))
                 dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(4), 0)
@@ -481,9 +481,9 @@ class ThemesMixin:
         with dpg.theme() as self.theme_voice_btn_disabled:
             for state in (True, False):
                 with dpg.theme_component(dpg.mvButton, enabled_state=state):
-                    dpg.add_theme_color(dpg.mvThemeCol_Button, (38, 41, 48, 220))
-                    dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (38, 41, 48, 220))
-                    dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (38, 41, 48, 220))
+                    dpg.add_theme_color(dpg.mvThemeCol_Button, (38, 41, 48, 255))
+                    dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (38, 41, 48, 255))
+                    dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (38, 41, 48, 255))
                     dpg.add_theme_color(dpg.mvThemeCol_Border, (64, 68, 79, 180))
                     dpg.add_theme_color(dpg.mvThemeCol_Text, (120, 124, 134))
                     dpg.add_theme_color(dpg.mvThemeCol_TextDisabled, (120, 124, 134))
@@ -494,7 +494,7 @@ class ThemesMixin:
         # Unified Modal theme (Dark Apple frosted glass modal)
         with dpg.theme() as self.theme_modal:
             with dpg.theme_component(dpg.mvAll):
-                dpg.add_theme_color(dpg.mvThemeCol_WindowBg, (30, 32, 37, 252))
+                dpg.add_theme_color(dpg.mvThemeCol_WindowBg, (30, 32, 37, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_TitleBg, (24, 26, 31, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_TitleBgActive, (24, 26, 31, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_TitleBgCollapsed, (24, 26, 31, 255))
@@ -516,7 +516,7 @@ class ThemesMixin:
         # Modal secondary/cancel button theme
         with dpg.theme() as self.theme_secondary_btn:
             with dpg.theme_component(dpg.mvButton):
-                dpg.add_theme_color(dpg.mvThemeCol_Button, (44, 47, 55, 240))
+                dpg.add_theme_color(dpg.mvThemeCol_Button, (44, 47, 55, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_ButtonHovered, (58, 62, 73, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_ButtonActive, (38, 41, 48, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_Border, (67, 71, 82, 220))

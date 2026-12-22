@@ -9,12 +9,6 @@ import time
 
 import dearpygui.dearpygui as dpg
 
-# Optical lift factor for button icon overlays: ImGui centers the button's text
-# layout box, but cap-height glyphs of uppercase labels sit above that box center
-# (the baseline rests near the box bottom). Lift ~= (font_size - cap_height)/2.
-_ICON_OPTICAL_LIFT = 0.135
-
-
 class LayoutControlsMixin:
     """Mixin for custom controls and per-frame animation synchronization."""
 
@@ -141,6 +135,22 @@ class LayoutControlsMixin:
         if modal_open:
             dpg.configure_item("viewport_overlay_layer", show=False)
             return
+        # The Donations overlay covers the view; hide the main/settings overlay
+        # icons (drawn on the front viewport layer) so they don't render on top
+        # of the opaque Donations panel. Robust: hide the layer AND each icon
+        # individually, and treat the slide animation as "active" too.
+        donations_active = getattr(self, "_donations_slide_anim", None) is not None or (
+            dpg.does_item_exist("donations_view_panel") and dpg.is_item_shown("donations_view_panel")
+        )
+        if donations_active:
+            dpg.configure_item("viewport_overlay_layer", show=False)
+            for _ov in ("ov_top_specular", "ov_combo_accent", "ov_icon_unfold",
+                        "ov_cancel_led_halo", "ov_cancel_led", "ov_icon_settings",
+                        "ov_icon_toggle", "ov_icon_voice_test", "ov_icon_next",
+                        "ov_icon_donations_main", "ov_icon_donations"):
+                if dpg.does_item_exist(_ov):
+                    dpg.configure_item(_ov, show=False)
+            return
         dpg.configure_item("viewport_overlay_layer", show=True)
 
         vp_w = max(1, dpg.get_viewport_client_width())
@@ -148,13 +158,18 @@ class LayoutControlsMixin:
         clip_r = float(vp_w - self.s(5))
 
         # 1. Button icon overlays
+        # Per-spec optical lift: font_btn buttons (taller, 16px label) need the icon
+        # lifted to align with the label's optical center; font_small header buttons
+        # (29px) align centered with no lift.
         specs = [
-            ("btn_open_settings", "ov_icon_settings", self.s(14), 0.72, "left", self.font_small, self.s(5)),
-            ("btn_toggle", "ov_icon_toggle", self.s(17), 0.535, "left", self.font_btn, self.s(11)),
-            ("btn_voice_test", "ov_icon_voice_test", self.s(17), 0.535, "left", self.font_btn, self.s(11)),
-            ("btn_how_to_use_next", "ov_icon_next", self.s(13), 0.34, "right", self.font_small, self.s(5)),
+            ("btn_open_settings", "ov_icon_settings", self.s(14), 0.72, "left", self.font_small, self.s(5), 0.0),
+            ("btn_open_donations_main", "ov_icon_donations_main", self.s(14), 0.72, "left", self.font_small, self.s(5), 0.0),
+            ("btn_open_donations", "ov_icon_donations", self.s(14), 0.72, "left", self.font_small, self.s(5), 0.0),
+            ("btn_toggle", "ov_icon_toggle", self.s(17), 0.535, "left", self.font_btn, self.s(11), 0.135),
+            ("btn_voice_test", "ov_icon_voice_test", self.s(17), 0.535, "left", self.font_btn, self.s(11), 0.135),
+            ("btn_how_to_use_next", "ov_icon_next", self.s(13), 0.34, "right", self.font_small, self.s(5), 0.0),
         ]
-        for btn_tag, ov_tag, icon_sz, align_x, side, font_used, gap in specs:
+        for btn_tag, ov_tag, icon_sz, align_x, side, font_used, gap, lift in specs:
             if not dpg.does_item_exist(ov_tag):
                 continue
             if not dpg.does_item_exist(btn_tag) or not dpg.is_item_visible(btn_tag):
@@ -180,7 +195,7 @@ class LayoutControlsMixin:
             text_x = bmin[0] + max(0.0, (bsize[0] - tw) * align_x)
 
             ix0 = (text_x - gap - icon_sz) if side == "left" else (text_x + tw + gap)
-            iy0 = bmin[1] + (bsize[1] - icon_sz) * 0.5 - icon_sz * _ICON_OPTICAL_LIFT
+            iy0 = bmin[1] + (bsize[1] - icon_sz) * 0.5 - icon_sz * lift
             ix1 = ix0 + icon_sz
             iy1 = iy0 + icon_sz
 
@@ -301,3 +316,6 @@ class LayoutControlsMixin:
 
         # 5. Sync icon overlays, combo indicators, and CANCEL LED
         self._sync_button_icon_overlays()
+
+        # 6. Donations overlay slide animation + copy-button feedback
+        self._sync_donations()

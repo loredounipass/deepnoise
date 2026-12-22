@@ -53,7 +53,6 @@ class LayoutChromeMixin:
                             dpg.draw_circle((self.s(8), self.s(11)), self.s(6.5), fill=(142, 145, 155, 65), color=(142, 145, 155, 65), tag=f"status_dot{suffix}_halo")
                             dpg.draw_circle((self.s(8), self.s(11)), self.s(4), fill=(142, 145, 155, 255), color=(142, 145, 155, 255), tag=f"status_dot{suffix}_inner")
                         with dpg.group(tag=f"status_txt_wrap{suffix}"):
-                            dpg.add_spacer(height=self.s(2))
                             dpg.add_text("Ready • Default Mic Routing ON", tag=f"status_text{suffix}", color=[184, 186, 194])
                         dpg.bind_item_theme(f"status_txt_wrap{suffix}", self.theme_status_text_group)
                     dpg.bind_item_theme(f"status_pill{suffix}_row", self.theme_footer_row)

@@ -96,14 +96,14 @@ class LayoutMainViewMixin:
                 borders_outerH=False,
             ):
                 dpg.add_table_column(init_width_or_weight=1.0)
-                dpg.add_table_column(width_fixed=True, init_width_or_weight=self.s(182))
+                dpg.add_table_column(width_fixed=True, init_width_or_weight=self.s(276))
                 with dpg.table_row():
                     with dpg.group(horizontal=True, tag="main_hdr_left"):
                         if self.has_icon_texture:
                             dpg.add_image("app_icon_texture", width=self.s(26), height=self.s(26))
                         with dpg.group(tag="main_hdr_title_wrap"):
                             dpg.add_spacer(height=self.s(3))
-                            dpg.add_text("DeepNoise - AI Noise Cancellation", tag="main_hdr_title", color=[245, 245, 247])
+                            dpg.add_text("DeepNoise", tag="main_hdr_title", color=[245, 245, 247])
                         dpg.bind_item_theme("main_hdr_title_wrap", self.theme_status_text_group)
                     dpg.bind_item_theme("main_hdr_left", self.theme_footer_row)
 
@@ -112,12 +112,23 @@ class LayoutMainViewMixin:
                             label="Settings",
                             tag="btn_open_settings",
                             callback=self.open_settings,
-                            width=self.s(82),
+                            width=self.s(78),
                             height=self.s(29),
                         )
                         dpg.bind_item_theme("btn_open_settings", self.theme_header_settings_btn)
                         if self.font_small:
                             dpg.bind_item_font("btn_open_settings", self.font_small)
+
+                        dpg.add_button(
+                            label="Donations",
+                            tag="btn_open_donations_main",
+                            callback=self.open_donations,
+                            width=self.s(96),
+                            height=self.s(29),
+                        )
+                        dpg.bind_item_theme("btn_open_donations_main", self.theme_header_settings_btn)
+                        if self.font_small:
+                            dpg.bind_item_font("btn_open_donations_main", self.font_small)
 
                         self._build_window_controls("_main")
                     dpg.bind_item_theme("main_hdr_right", self.theme_footer_row)

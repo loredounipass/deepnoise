@@ -17,6 +17,8 @@ datas = [
     (os.path.join(project_root, "assets", "images", "instagram.webp"), os.path.join("assets", "images")),
     (os.path.join(project_root, "assets", "images", "github.jfif"), os.path.join("assets", "images")),
     (os.path.join(project_root, "assets", "images", "telegram.jpg"), os.path.join("assets", "images")),
+    (os.path.join(project_root, "assets", "images", "usdt.png"), os.path.join("assets", "images")),
+    (os.path.join(project_root, "assets", "images", "donations-qr.png"), os.path.join("assets", "images")),
     (os.path.join(project_root, "CHANGELOG.md"), "."),
     (os.path.join(project_root, "config.json"), "."),
 ]

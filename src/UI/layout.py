@@ -9,6 +9,7 @@ import dearpygui.dearpygui as dpg
 
 from .layout_chrome import LayoutChromeMixin
 from .layout_controls import LayoutControlsMixin
+from .layout_donations import LayoutDonationsMixin
 from .layout_main_view import LayoutMainViewMixin
 from .layout_settings_view import LayoutSettingsViewMixin
 from .layout_textures import LayoutTexturesMixin
@@ -20,10 +21,11 @@ class UILayoutMixin(
     LayoutChromeMixin,
     LayoutMainViewMixin,
     LayoutSettingsViewMixin,
+    LayoutDonationsMixin,
     LayoutControlsMixin,
     LayoutViewportMixin,
 ):
-    """Unified layout mixin composing textures, chrome, views, controls, and viewport."""
+    """Unified layout mixin composing textures, chrome, views, donations, controls, and viewport."""
 
     def _build_main_layout(self):
         """Constructs the primary DeepNoise window with sliding Main and Settings views."""
@@ -50,6 +52,8 @@ class UILayoutMixin(
         self._vad_dragging = False
         self._active_view = "main"
         self._slide_anim = None
+        self._donations_slide_anim = None
+        self._usdt_copy_feedback_until = 0
         self._how_to_use_step = 0
         self._last_synced_status = None
         self._eq_last_step = 0.0
@@ -82,6 +86,11 @@ class UILayoutMixin(
                 # VIEW 2: SETTINGS VIEW PANEL
                 # ============================================================
                 self._build_settings_view_panel(header_h, body_h, panel_w, panel_h, needs_scroll)
+
+                # ============================================================
+                # VIEW 3: DONATIONS OVERLAY PANEL (slides in over the current view)
+                # ============================================================
+                self._build_donations_view_panel(header_h, body_h, panel_w, panel_h)
 
             dpg.bind_item_theme("view_stage", self.theme_stage)
 

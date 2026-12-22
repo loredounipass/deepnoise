@@ -31,6 +31,31 @@ class LayoutTexturesMixin:
             except Exception as e:
                 print(f"[WARN] Failed to load icon texture: {e}")
 
+        # USDT donation logo texture (Donations view)
+        self.has_usdt_texture = False
+        usdt_path = os.path.join(APP_DIR, "assets", "images", "usdt.png")
+        if os.path.exists(usdt_path):
+            try:
+                iw, ih, ic, idata = dpg.load_image(usdt_path)
+                with dpg.texture_registry(show=False):
+                    dpg.add_static_texture(width=iw, height=ih, default_value=idata, tag="usdt_logo_texture")
+                self.has_usdt_texture = True
+            except Exception as e:
+                print(f"[WARN] Failed to load USDT logo texture: {e}")
+
+        # Donation QR code texture (Donations view) — pre-generated static asset,
+        # encodes the USDT wallet address. No runtime QR library required.
+        self.has_donations_qr_texture = False
+        qr_path = os.path.join(APP_DIR, "assets", "images", "donations-qr.png")
+        if os.path.exists(qr_path):
+            try:
+                iw, ih, ic, idata = dpg.load_image(qr_path)
+                with dpg.texture_registry(show=False):
+                    dpg.add_static_texture(width=iw, height=ih, default_value=idata, tag="donations_qr_texture")
+                self.has_donations_qr_texture = True
+            except Exception as e:
+                print(f"[WARN] Failed to load donation QR texture: {e}")
+
         # Social icon textures (preserved from root assets)
         self.social_textures = {}
         icon_dim = self.s(22)
@@ -78,6 +103,7 @@ class LayoutTexturesMixin:
             ("ui_icon_noise_off", "noise_off", self.s(15), (184, 186, 194, 255)),
             ("ui_icon_chevron_right", "chevron_right", self.s(13), (255, 255, 255, 255)),
             ("ui_icon_unfold_more", "unfold_more", self.s(16), (184, 186, 194, 255)),
+            ("ui_icon_gift", "gift", self.s(14), (184, 186, 194, 255)),
         ]
         with dpg.texture_registry(show=False):
             for tex_tag, kind, sz, col in ui_icon_specs:
