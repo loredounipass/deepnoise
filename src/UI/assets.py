@@ -294,4 +294,15 @@ def render_ui_icon(
         d.line([pt(7.5, 9.2), pt(12.0, 4.8), pt(16.5, 9.2)], fill=c, width=sw, joint="curve")
         d.line([pt(7.5, 14.8), pt(12.0, 19.2), pt(16.5, 14.8)], fill=c, width=sw, joint="curve")
 
+    elif kind == "gift":
+        # Gift box: lid, body, vertical ribbon, and bow loops above the lid
+        d.rounded_rectangle(box(3.4, 8.6, 20.6, 12.2), radius=1.1 * u, outline=c, width=sw)
+        d.line([pt(5.4, 12.2), pt(5.4, 20.4)], fill=c, width=sw)
+        d.line([pt(18.6, 12.2), pt(18.6, 20.4)], fill=c, width=sw)
+        d.line([pt(5.4, 20.4), pt(18.6, 20.4)], fill=c, width=sw)
+        d.line([pt(12.0, 8.6), pt(12.0, 20.4)], fill=c, width=sw)
+        # Bow: two loops meeting at the knot above the lid
+        d.arc(box(5.9, 3.0, 12.0, 9.0), start=65, end=15, fill=c, width=sw)
+        d.arc(box(12.0, 3.0, 18.1, 9.0), start=165, end=115, fill=c, width=sw)
+
     return img.resize((int(size), int(size)), Image.Resampling.LANCZOS)
