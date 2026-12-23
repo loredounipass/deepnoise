@@ -116,7 +116,12 @@
         <img src="assets/deepnoise-icon.png" alt="DeepNoise Logo">
         DeepNoise
       </a>
-      <div class="nav-links">
+      <button class="nav-toggle" aria-label="Abrir menú" aria-expanded="false">
+        <span class="nav-toggle-bar"></span>
+        <span class="nav-toggle-bar"></span>
+        <span class="nav-toggle-bar"></span>
+      </button>
+      <div class="nav-links" id="nav-links">
         <a href="#blocks">What It Blocks</a>
         <a href="#how-it-works">How It Works</a>
         <a href="#cli">CLI Cleaner</a>
@@ -804,6 +809,26 @@
       } else {
         start();
       }
+    })();
+  </script>
+
+  <script>
+    (function () {
+      var toggle = document.querySelector('.nav-toggle');
+      var links = document.getElementById('nav-links');
+      if (!toggle || !links) return;
+      toggle.addEventListener('click', function () {
+        var open = links.classList.toggle('mobile-open');
+        toggle.classList.toggle('active', open);
+        toggle.setAttribute('aria-expanded', open);
+      });
+      links.querySelectorAll('a').forEach(function (a) {
+        a.addEventListener('click', function () {
+          links.classList.remove('mobile-open');
+          toggle.classList.remove('active');
+          toggle.setAttribute('aria-expanded', 'false');
+        });
+      });
     })();
   </script>
 </body>
