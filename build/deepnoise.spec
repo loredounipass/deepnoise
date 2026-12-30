@@ -1,4 +1,4 @@
-﻿# -*- mode: python ; coding: utf-8 -*-
+# -*- mode: python ; coding: utf-8 -*-
 import os
 import sys
 
@@ -36,6 +36,7 @@ hiddenimports = [
     "_miniaudio",
     "src.router",
     "src.UI",
+    "src.ai_asr_ui",
     "src.config_migration_v126",
     "src.host_api_resolver",
     "src.cli_cleaner",

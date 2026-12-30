@@ -188,5 +188,194 @@ class TestVoiceTestStateMachine(unittest.TestCase):
         vt._set_voice_test_button_state.assert_called_once_with(True)
 
 
+class TestAIAsrUIModule(unittest.TestCase):
+    """Tests modular AI ASR UI package exports and launch wiring."""
+
+    def test_ai_asr_ui_exports(self):
+        from src.ai_asr_ui import AIAsrUIWindow, launch_ai_asr_window
+        self.assertTrue(callable(launch_ai_asr_window))
+        self.assertTrue(hasattr(AIAsrUIWindow, "build_and_run"))
+
+    def test_open_ai_asr_launches_subprocess_when_not_open(self):
+        from src.gui import DeepNoiseGUI
+        gui = DeepNoiseGUI.__new__(DeepNoiseGUI)
+        gui._ai_asr_proc = None
+
+        with patch("src.UI.app.user32.FindWindowW", return_value=0), \
+             patch("src.UI.app.subprocess.Popen") as mock_popen:
+            gui.open_ai_asr()
+            mock_popen.assert_called_once()
+            cmd = mock_popen.call_args[0][0]
+            self.assertIn("src.ai_asr_ui", cmd)
+
+    def test_asr_left_controls_hitboxes_do_not_overlap(self):
+        from src.ai_asr_ui.window import AIAsrUIWindow
+        win = AIAsrUIWindow()
+        cg = win._compute_left_controls_geom(400, 500)
+        self.assertLess(cg["sw_hit_x"] + cg["sw_hit_w"], cg["mic_hit_x"])
+
+    def test_asr_controller_toggle_language_and_recording_guard(self):
+        from src.ai_asr_ui.window import AIAsrUIWindow
+        from src.ai_asr_ui.domain.models import RecordingState
+
+        win = AIAsrUIWindow()
+        win._metrics = win._compute_layout_metrics(720, 520)
+        win._init_asr_controller()
+
+        self.assertFalse(win._switch_on)
+        self.assertEqual(win._lang_source, "en")
+        self.assertEqual(win._lang_target, "es")
+
+        with patch("dearpygui.dearpygui.does_item_exist", return_value=False):
+            # Mic click while switch OFF must not start recording
+            win.on_asr_mic_clicked()
+            self.assertEqual(win._asr_service.state, RecordingState.IDLE)
+
+            # Toggle switch ON
+            win.on_asr_switch_clicked()
+            self.assertTrue(win._switch_on)
+            self.assertTrue(win._asr_service.mic_enabled)
+
+            # Swap language
+            win.on_asr_lang_swap_clicked()
+            self.assertEqual(win._lang_source, "es")
+            self.assertEqual(win._lang_target, "en")
+            self.assertEqual(win._asr_service.active_language, "es")
+
+            # Mic click while switch ON starts recording
+            with patch.object(win._asr_service._capture, "start") as mock_start:
+                win.on_asr_mic_clicked()
+                mock_start.assert_called_once()
+                self.assertEqual(win._asr_service.state, RecordingState.RECORDING)
+            win._asr_shutdown()
+
+    def test_asr_manual_input_and_clear(self):
+        from src.ai_asr_ui.window import AIAsrUIWindow
+        win = AIAsrUIWindow()
+        win._metrics = win._compute_layout_metrics(720, 520)
+        win._init_asr_controller()
+
+        with patch("dearpygui.dearpygui.does_item_exist", return_value=True), \
+             patch("dearpygui.dearpygui.set_value") as mock_set_val, \
+             patch("dearpygui.dearpygui.configure_item"), \
+             patch("dearpygui.dearpygui.hide_item") as mock_hide, \
+             patch("dearpygui.dearpygui.show_item") as mock_show:
+            win.on_asr_input_changed("asr_transcript_view", "Hola mundo")
+            mock_hide.assert_any_call("asr_left_placeholder")
+            mock_show.assert_any_call("btn_asr_clear")
+            mock_set_val.assert_any_call("asr_char_counter", "10 / 8000")
+
+            win.on_asr_clear_clicked()
+            mock_set_val.assert_any_call("asr_transcript_view", "")
+            mock_set_val.assert_any_call("asr_char_counter", "0 / 8000")
+            mock_show.assert_any_call("asr_left_placeholder")
+            mock_hide.assert_any_call("btn_asr_clear")
+        win._asr_shutdown()
+
+    def test_text_wrap_word_boundaries_and_edit_mapping(self):
+        from src.ai_asr_ui.text_wrap import apply_wrapped_edit, wrap_text_with_map
+
+        measure = lambda s: float(len(s) * 10)
+        raw = "Can you hear me now? It's perfect for me."
+        wrapped, raw_map = wrap_text_with_map(raw, max_width=200.0, measure_fn=measure)
+        lines = wrapped.split("\n")
+        self.assertGreater(len(lines), 1)
+        for line in lines:
+            self.assertLessEqual(measure(line), 200.0)
+        self.assertEqual(len(raw_map), len(wrapped) + 1)
+
+        # Typing at the end projects cleanly back onto raw text (preserving spaces)
+        edited_wrapped = wrapped + " Yes!"
+        new_raw = apply_wrapped_edit(raw, wrapped, raw_map, edited_wrapped)
+        self.assertEqual(new_raw, raw + " Yes!")
+
+        # Unspaced long word wraps cleanly without dropping characters
+        long_word = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        w_long, m_long = wrap_text_with_map(long_word, max_width=80.0, measure_fn=measure)
+        self.assertEqual(w_long.replace("\n", ""), long_word)
+        for line in w_long.split("\n"):
+            self.assertLessEqual(measure(line), 80.0)
+        # Deleting a character after synthetic newline removes it from raw
+        idx = w_long.index("\n") + 1
+        edited_long = w_long[:idx] + w_long[idx + 1:]
+        self.assertEqual(
+            apply_wrapped_edit(long_word, w_long, m_long, edited_long),
+            long_word[:idx - 1] + long_word[idx:],
+        )
+
+    def test_controller_wraps_transcript_and_rewraps_on_resize(self):
+        from src.ai_asr_ui.domain.models import TranscriptResult
+        from src.ai_asr_ui.window import AIAsrUIWindow
+
+        win = AIAsrUIWindow()
+        win._metrics = win._compute_layout_metrics(720, 520)
+        win._init_asr_controller()
+        # Deterministic width measurement (10px per char)
+        win._measure_transcript_width = lambda s: float(len(s) * 10)
+
+        long_sentence = (
+            "Hello world this is a fairly long transcription sentence that "
+            "must wrap across multiple lines instead of overflowing."
+        )
+        with patch("dearpygui.dearpygui.does_item_exist", return_value=True), \
+             patch("dearpygui.dearpygui.set_value") as mock_set_val, \
+             patch("dearpygui.dearpygui.configure_item"), \
+             patch("dearpygui.dearpygui.hide_item"), \
+             patch("dearpygui.dearpygui.show_item"):
+            win._on_transcript_event(
+                TranscriptResult(text=long_sentence, language="en", elapsed_ms=100, audio_seconds=2.0)
+            )
+            narrow_wrapped = win._transcript_wrapped_text
+            self.assertGreater(len(narrow_wrapped.split("\n")), 1)
+            self.assertEqual(win._transcript_raw_text, long_sentence)
+
+            # Widening window metrics re-flows wrapped text to fewer lines
+            win._metrics = win._compute_layout_metrics(1400, 700)
+            win._rewrap_transcript_for_current_width()
+            wide_wrapped = win._transcript_wrapped_text
+            self.assertLess(len(wide_wrapped.split("\n")), len(narrow_wrapped.split("\n")))
+            mock_set_val.assert_any_call("asr_transcript_view", wide_wrapped)
+
+            # Translation pane toggles visibility cleanly
+            win.set_translation_text("Hola mundo traducido")
+            mock_set_val.assert_any_call("asr_translation_view", "Hola mundo traducido")
+        win._asr_shutdown()
+
+    def test_editor_typing_backspace_enter_selection_and_arrows(self):
+        from src.ai_asr_ui.window import AIAsrUIWindow
+
+        win = AIAsrUIWindow()
+        win._metrics = win._compute_layout_metrics(720, 520)
+        win._init_asr_controller()
+        win._measure_transcript_width = lambda s: float(len(s) * 10)
+
+        with patch("dearpygui.dearpygui.does_item_exist", return_value=False):
+            for ch in "Hello world":
+                win.handle_editor_char(ch)
+            self.assertEqual(win._transcript_raw_text, "Hello world")
+            self.assertEqual(win._caret_raw, 11)
+
+            # Backspace deletes 'd'
+            win.handle_editor_key(0x08, shift=False, ctrl=False)
+            self.assertEqual(win._transcript_raw_text, "Hello worl")
+
+            # Left arrow + Delete
+            win.handle_editor_key(0x25, shift=False, ctrl=False)
+            win.handle_editor_key(0x2E, shift=False, ctrl=False)
+            self.assertEqual(win._transcript_raw_text, "Hello wor")
+
+            # Enter inserts newline
+            win.handle_editor_key(0x0D, shift=False, ctrl=False)
+            win.handle_editor_char("!")
+            self.assertEqual(win._transcript_raw_text, "Hello wor\n!")
+
+            # Ctrl+A selects all, Backspace clears all
+            win.handle_editor_key(ord("A"), shift=False, ctrl=True)
+            self.assertEqual(win._selection_range(), (0, 11))
+            win.handle_editor_key(0x08, shift=False, ctrl=False)
+            self.assertEqual(win._transcript_raw_text, "")
+        win._asr_shutdown()
+
+
 if __name__ == "__main__":
     unittest.main()

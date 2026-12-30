@@ -305,4 +305,21 @@ def render_ui_icon(
         d.arc(box(5.9, 3.0, 12.0, 9.0), start=65, end=15, fill=c, width=sw)
         d.arc(box(12.0, 3.0, 18.1, 9.0), start=165, end=115, fill=c, width=sw)
 
+    elif kind == "graphic_eq":
+        # 5 symmetric vertical waveform bars matching Material's graphic_eq
+        bar_r = 0.9 * u
+        bars = [
+            (4.5, 10.0, 14.0),
+            (8.25, 6.5, 17.5),
+            (12.0, 3.5, 20.5),
+            (15.75, 6.5, 17.5),
+            (19.5, 10.0, 14.0),
+        ]
+        for bx, y1, y2 in bars:
+            d.rounded_rectangle(
+                box(bx - 0.9, y1, bx + 0.9, y2),
+                radius=bar_r,
+                fill=c,
+            )
+
     return img.resize((int(size), int(size)), Image.Resampling.LANCZOS)

@@ -3,7 +3,10 @@ DeepNoise GUI Application Master Orchestrator.
 Composes technical submodules and mixins into the unified DeepNoiseGUI class.
 """
 import ctypes
+import os
 import signal
+import subprocess
+import sys
 import threading
 from typing import Optional, List, Dict
 
@@ -17,7 +20,7 @@ from src.autostart import is_autostart_enabled, sync_autostart_with_config
 from src.stream import AudioEngine
 
 from .assets import ensure_app_icon_ico
-from .win32_window import init_dpi_awareness, WindowHookMixin
+from .win32_window import init_dpi_awareness, force_foreground_window, user32, WindowHookMixin
 from .themes import ThemesMixin
 from .components import UIComponentsMixin
 from .modals import ModalsMixin
@@ -116,6 +119,7 @@ class DeepNoiseGUI(
         self._how_to_use_step = 0
         self._vad_dragging = False
         self._last_synced_status = None
+        self._ai_asr_proc: Optional[subprocess.Popen] = None
 
         self._refresh_devices()
 
@@ -125,6 +129,32 @@ class DeepNoiseGUI(
     def s(self, val: float) -> int:
         """Scale pixel value according to active monitor DPI."""
         return max(1, int(round(val * self.dpi_scale)))
+
+    def open_ai_asr(self, sender=None, app_data=None):
+        """Opens the standalone AI ASR UI window in a separate process (or focuses it if open)."""
+        if sys.platform == "win32":
+            try:
+                existing_hwnd = user32.FindWindowW(None, "DeepNoise - AI asr")
+                if existing_hwnd:
+                    force_foreground_window(existing_hwnd)
+                    return
+            except Exception:
+                pass
+
+        proc = getattr(self, "_ai_asr_proc", None)
+        if proc is not None and proc.poll() is None:
+            return
+
+        try:
+            if getattr(sys, "frozen", False):
+                cmd = [sys.executable, "--ai-asr"]
+                cwd = os.path.dirname(sys.executable)
+            else:
+                cmd = [sys.executable, "-m", "src.ai_asr_ui"]
+                cwd = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            self._ai_asr_proc = subprocess.Popen(cmd, cwd=cwd)
+        except Exception as e:
+            print(f"[GUI] Failed to launch AI ASR UI window: {e}")
 
     def build_ui(self):
         """Constructs widgets, themes, viewport, and enters DearPyGui event loop."""

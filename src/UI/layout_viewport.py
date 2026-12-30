@@ -61,6 +61,7 @@ class LayoutViewportMixin:
                 ("ov_icon_unfold", "ui_icon_unfold_more"),
                 ("ov_icon_donations_main", "ui_icon_gift"),
                 ("ov_icon_donations", "ui_icon_gift"),
+                ("ov_icon_ai_asr", "ui_icon_ai_asr"),
             ]:
                 if dpg.does_item_exist(tex_tag):
                     dpg.draw_image(tex_tag, [0, 0], [1, 1], tag=draw_tag, show=False)

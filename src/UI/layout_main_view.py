@@ -96,7 +96,7 @@ class LayoutMainViewMixin:
                 borders_outerH=False,
             ):
                 dpg.add_table_column(init_width_or_weight=1.0)
-                dpg.add_table_column(width_fixed=True, init_width_or_weight=self.s(276))
+                dpg.add_table_column(width_fixed=True, init_width_or_weight=self.s(350))
                 with dpg.table_row():
                     with dpg.group(horizontal=True, tag="main_hdr_left"):
                         if self.has_icon_texture:
@@ -118,6 +118,17 @@ class LayoutMainViewMixin:
                         dpg.bind_item_theme("btn_open_settings", self.theme_header_settings_btn)
                         if self.font_small:
                             dpg.bind_item_font("btn_open_settings", self.font_small)
+
+                        dpg.add_button(
+                            label="AI asr",
+                            tag="btn_ai_asr",
+                            callback=self.open_ai_asr,
+                            width=self.s(68),
+                            height=self.s(29),
+                        )
+                        dpg.bind_item_theme("btn_ai_asr", self.theme_header_settings_btn)
+                        if self.font_small:
+                            dpg.bind_item_font("btn_ai_asr", self.font_small)
 
                         dpg.add_button(
                             label="Donations",

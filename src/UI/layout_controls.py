@@ -146,8 +146,8 @@ class LayoutControlsMixin:
             dpg.configure_item("viewport_overlay_layer", show=False)
             for _ov in ("ov_top_specular", "ov_combo_accent", "ov_icon_unfold",
                         "ov_cancel_led_halo", "ov_cancel_led", "ov_icon_settings",
-                        "ov_icon_toggle", "ov_icon_voice_test", "ov_icon_next",
-                        "ov_icon_donations_main", "ov_icon_donations"):
+                        "ov_icon_ai_asr", "ov_icon_toggle", "ov_icon_voice_test",
+                        "ov_icon_next", "ov_icon_donations_main", "ov_icon_donations"):
                 if dpg.does_item_exist(_ov):
                     dpg.configure_item(_ov, show=False)
             return
@@ -163,6 +163,7 @@ class LayoutControlsMixin:
         # (29px) align centered with no lift.
         specs = [
             ("btn_open_settings", "ov_icon_settings", self.s(14), 0.72, "left", self.font_small, self.s(5), 0.0),
+            ("btn_ai_asr", "ov_icon_ai_asr", self.s(14), 0.72, "left", self.font_small, self.s(5), 0.0),
             ("btn_open_donations_main", "ov_icon_donations_main", self.s(14), 0.72, "left", self.font_small, self.s(5), 0.0),
             ("btn_open_donations", "ov_icon_donations", self.s(14), 0.72, "left", self.font_small, self.s(5), 0.0),
             ("btn_toggle", "ov_icon_toggle", self.s(17), 0.535, "left", self.font_btn, self.s(11), 0.135),

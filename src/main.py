@@ -12,10 +12,16 @@ import argparse
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 # Fast Single-Instance Micro-Checker (exits in <5ms if DeepNoise is already running)
-if not any(arg in sys.argv for arg in ("--check-devices", "--install-driver", "-h", "--help", "--cli", "--clean", "--batch")):
+if not any(arg in sys.argv for arg in ("--check-devices", "--install-driver", "-h", "--help", "--cli", "--clean", "--batch", "--ai-asr")):
     from src.single_instance import activate_existing_instance
     if activate_existing_instance():
         sys.exit(0)
+
+# Direct delegate to standalone AI ASR UI window if invoked with --ai-asr
+if "--ai-asr" in sys.argv:
+    from src.ai_asr_ui import launch_ai_asr_window
+    launch_ai_asr_window()
+    sys.exit(0)
 
 # Direct delegate to Headless CLI Cleaner if invoked with --clean or --batch
 if any(arg in sys.argv for arg in ("--clean", "--batch")):
@@ -40,6 +46,7 @@ def parse_args():
     parser.add_argument("--tray", action="store_true", help="Run in background system tray mode")
     parser.add_argument("--check-devices", action="store_true", help="Print audio device diagnostics and exit")
     parser.add_argument("--install-driver", action="store_true", help="Install bundled VB-Audio Virtual Cable driver")
+    parser.add_argument("--ai-asr", action="store_true", help="Launch standalone AI ASR UI window")
     return parser.parse_args()
 
 

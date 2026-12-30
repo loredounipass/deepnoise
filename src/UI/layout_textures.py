@@ -104,6 +104,7 @@ class LayoutTexturesMixin:
             ("ui_icon_chevron_right", "chevron_right", self.s(13), (255, 255, 255, 255)),
             ("ui_icon_unfold_more", "unfold_more", self.s(16), (184, 186, 194, 255)),
             ("ui_icon_gift", "gift", self.s(14), (184, 186, 194, 255)),
+            ("ui_icon_ai_asr", "graphic_eq", self.s(14), (170, 199, 255, 255)),
         ]
         with dpg.texture_registry(show=False):
             for tex_tag, kind, sz, col in ui_icon_specs:
