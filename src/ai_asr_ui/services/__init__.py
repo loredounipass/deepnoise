@@ -8,10 +8,13 @@ thread-safe event queue.
 """
 
 from .audio_capture import CaptureError, MicrophoneCapture
+from .audio_segmenter import AudioSegmenter
+from .system_audio import MixedAudioCapture, SystemAudioLoopback
 from .transcription_service import (
     EVENT_ERROR,
     EVENT_MIC_ENABLED,
     EVENT_STATE,
+    EVENT_STREAM_TRANSCRIPT,
     EVENT_TRANSCRIPT,
     TranscriptionService,
 )
@@ -19,9 +22,13 @@ from .transcription_service import (
 __all__ = [
     "CaptureError",
     "MicrophoneCapture",
+    "AudioSegmenter",
+    "MixedAudioCapture",
+    "SystemAudioLoopback",
     "EVENT_ERROR",
     "EVENT_MIC_ENABLED",
     "EVENT_STATE",
+    "EVENT_STREAM_TRANSCRIPT",
     "EVENT_TRANSCRIPT",
     "TranscriptionService",
 ]

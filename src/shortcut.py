@@ -58,6 +58,12 @@ def create_or_update_shortcut() -> Optional[str]:
 
     try:
         import win32com.client
+    except ImportError:
+        # pywin32 is optional: the Start Menu shortcut is a nicety, not a
+        # requirement. Skip silently instead of printing an alarming warning.
+        return None
+
+    try:
         shell = win32com.client.Dispatch("WScript.Shell")
         shortcut_path = get_shortcut_path()
         target_exe, working_dir, icon_path = get_target_executable()

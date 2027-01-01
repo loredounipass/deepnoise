@@ -26,6 +26,14 @@ class TestShortcutIntegration(unittest.TestCase):
         if sys.platform != "win32":
             self.skipTest("Windows-only test")
 
+        # The Start Menu shortcut is an optional nicety that needs pywin32.
+        # When it is absent, create_or_update_shortcut() returns None by design
+        # (no alarming warning), so skip rather than fail.
+        try:
+            import win32com.client  # noqa: F401
+        except ImportError:
+            self.skipTest("pywin32 (win32com) not installed - shortcut optional")
+
         sc = create_or_update_shortcut()
         self.assertIsNotNone(sc)
         self.assertTrue(os.path.exists(sc))

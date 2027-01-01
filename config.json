@@ -1,8 +1,8 @@
 {
     "version": "1.4.0",
-    "input_device_id": 21,
-    "input_device_name": "Microphone (High Definition Audio Device)",
-    "output_device_id": 19,
+    "input_device_id": 18,
+    "input_device_name": "Varios micr\u00f3fonos (Realtek High Definition Audio)",
+    "output_device_id": 15,
     "output_device_name": "CABLE Input (VB-Audio Virtual Cable)",
     "denoise_enabled": true,
     "high_pass_filter": true,
@@ -21,7 +21,7 @@
     "is_swapped": false,
     "original_mic_id": null,
     "auto_route": true,
-    "start_with_windows": true,
+    "start_with_windows": false,
     "vad_customized": true,
     "voice_test_ai_enabled": false
 }

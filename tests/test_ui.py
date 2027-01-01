@@ -209,13 +209,13 @@ class TestAIAsrUIModule(unittest.TestCase):
             self.assertIn("src.ai_asr_ui", cmd)
 
     def test_asr_left_controls_hitboxes_do_not_overlap(self):
-        from src.ai_asr_ui.window import AIAsrUIWindow
+        from src.ai_asr_ui.ui.window import AIAsrUIWindow
         win = AIAsrUIWindow()
         cg = win._compute_left_controls_geom(400, 500)
         self.assertLess(cg["sw_hit_x"] + cg["sw_hit_w"], cg["mic_hit_x"])
 
     def test_asr_controller_toggle_language_and_recording_guard(self):
-        from src.ai_asr_ui.window import AIAsrUIWindow
+        from src.ai_asr_ui.ui.window import AIAsrUIWindow
         from src.ai_asr_ui.domain.models import RecordingState
 
         win = AIAsrUIWindow()
@@ -242,15 +242,18 @@ class TestAIAsrUIModule(unittest.TestCase):
             self.assertEqual(win._lang_target, "en")
             self.assertEqual(win._asr_service.active_language, "es")
 
-            # Mic click while switch ON starts recording
-            with patch.object(win._asr_service._capture, "start") as mock_start:
+            # Mic click while switch ON starts recording. Streaming is stubbed
+            # out so this stays a deterministic, offline test of the batch path
+            # (the live streaming path is covered by the end-to-end checks).
+            with patch.object(win._asr_service._capture, "start") as mock_start, \
+                 patch.object(win._asr_service, "_try_open_stream", return_value=None):
                 win.on_asr_mic_clicked()
                 mock_start.assert_called_once()
                 self.assertEqual(win._asr_service.state, RecordingState.RECORDING)
             win._asr_shutdown()
 
     def test_asr_manual_input_and_clear(self):
-        from src.ai_asr_ui.window import AIAsrUIWindow
+        from src.ai_asr_ui.ui.window import AIAsrUIWindow
         win = AIAsrUIWindow()
         win._metrics = win._compute_layout_metrics(720, 520)
         win._init_asr_controller()
@@ -273,7 +276,7 @@ class TestAIAsrUIModule(unittest.TestCase):
         win._asr_shutdown()
 
     def test_text_wrap_word_boundaries_and_edit_mapping(self):
-        from src.ai_asr_ui.text_wrap import apply_wrapped_edit, wrap_text_with_map
+        from src.ai_asr_ui.textutils.text_wrap import apply_wrapped_edit, wrap_text_with_map
 
         measure = lambda s: float(len(s) * 10)
         raw = "Can you hear me now? It's perfect for me."
@@ -305,7 +308,7 @@ class TestAIAsrUIModule(unittest.TestCase):
 
     def test_controller_wraps_transcript_and_rewraps_on_resize(self):
         from src.ai_asr_ui.domain.models import TranscriptResult
-        from src.ai_asr_ui.window import AIAsrUIWindow
+        from src.ai_asr_ui.ui.window import AIAsrUIWindow
 
         win = AIAsrUIWindow()
         win._metrics = win._compute_layout_metrics(720, 520)
@@ -341,8 +344,222 @@ class TestAIAsrUIModule(unittest.TestCase):
             mock_set_val.assert_any_call("asr_translation_view", "Hola mundo traducido")
         win._asr_shutdown()
 
+    def test_stream_transcript_uses_per_event_latency_and_recording_footer(self):
+        from src.ai_asr_ui.domain.models import RecordingState, TranscriptResult
+        from src.ai_asr_ui.services.transcription_service import (
+            EVENT_ERROR,
+            EVENT_STATE,
+            EVENT_STREAM_TRANSCRIPT,
+            StreamTranscriptText,
+        )
+        from src.ai_asr_ui.ui.window import AIAsrUIWindow
+
+        win = AIAsrUIWindow()
+        win._metrics = win._compute_layout_metrics(720, 520)
+        win._init_asr_controller()
+        win._measure_transcript_width = lambda s: float(len(s) * 10)
+
+        # A background session finished later with 999 ms, but this event's
+        # own latency metadata is 42 ms: the UI must show 42 ms, not 999 ms.
+        win._asr_service._append_history_locked(
+            TranscriptResult(text="older", language="en", elapsed_ms=999, audio_seconds=5.0)
+        )
+        win._asr_service._state = RecordingState.RECORDING
+        events = [
+            (EVENT_STATE, RecordingState.RECORDING),
+            (
+                EVENT_STREAM_TRANSCRIPT,
+                StreamTranscriptText(
+                    "Hola mundo", elapsed_ms=42, language="en", audio_seconds=1.0
+                ),
+            ),
+            (EVENT_ERROR, "chunk timeout"),
+        ]
+        with patch("dearpygui.dearpygui.does_item_exist", return_value=True), \
+             patch("dearpygui.dearpygui.set_value") as mock_set_val, \
+             patch("dearpygui.dearpygui.configure_item") as mock_config, \
+             patch("dearpygui.dearpygui.hide_item"), \
+             patch("dearpygui.dearpygui.show_item"), \
+             patch.object(win._asr_service, "drain_events", return_value=events):
+            win._asr_poll()
+        self.assertEqual(win._transcript_raw_text, "Hola mundo")
+        self.assertEqual(win._last_stream_elapsed_ms, 42)
+        self.assertEqual(win._last_transcript_elapsed_ms, 42)
+        mock_set_val.assert_any_call("asr_footer_latency", "Latency: 42 ms")
+        footer_texts = [
+            call.args[1]
+            for call in mock_set_val.call_args_list
+            if call.args and call.args[0] == "asr_footer_stream"
+        ]
+        self.assertEqual(
+            footer_texts,
+            [
+                "Recording… click the mic to stop",
+                "Recording… live transcript ready • 42 ms",
+                "Recording… (chunk timeout)",
+            ],
+        )
+        error_conf = [
+            call
+            for call in mock_config.call_args_list
+            if call.args and call.args[0] == "asr_footer_stream"
+        ]
+        self.assertEqual(error_conf[-1].kwargs.get("color"), (210, 45, 45, 255))
+        win._asr_shutdown()
+
+    def test_stream_transcript_plain_str_falls_back_to_history(self):
+        from src.ai_asr_ui.domain.models import RecordingState, TranscriptResult
+        from src.ai_asr_ui.services.transcription_service import (
+            EVENT_STREAM_TRANSCRIPT,
+        )
+        from src.ai_asr_ui.ui.window import AIAsrUIWindow
+
+        win = AIAsrUIWindow()
+        win._metrics = win._compute_layout_metrics(720, 520)
+        win._init_asr_controller()
+        win._measure_transcript_width = lambda s: float(len(s) * 10)
+        win._asr_service._append_history_locked(
+            TranscriptResult(text="abc", language="en", elapsed_ms=77, audio_seconds=1.0)
+        )
+        win._asr_service._state = RecordingState.IDLE
+        with patch("dearpygui.dearpygui.does_item_exist", return_value=True), \
+             patch("dearpygui.dearpygui.set_value"), \
+             patch("dearpygui.dearpygui.configure_item"), \
+             patch("dearpygui.dearpygui.hide_item"), \
+             patch("dearpygui.dearpygui.show_item"):
+            win._on_stream_transcript("abc")
+        self.assertEqual(win._last_stream_elapsed_ms, 77)
+        self.assertEqual(win._transcript_raw_text, "abc")
+        win._asr_shutdown()
+
+    def test_stream_transcript_merges_chunk_boundary_overlap(self):
+        from src.ai_asr_ui.ui.window import AIAsrUIWindow
+
+        win = AIAsrUIWindow()
+        win._metrics = win._compute_layout_metrics(720, 520)
+        win._init_asr_controller()
+        win._measure_transcript_width = lambda s: float(len(s) * 10)
+        # The previous chunk ended with "mundo"; the new chunk re-emits it at
+        # the boundary. The live append must merge the overlap, not duplicate.
+        win._transcript_raw_text = "hola mundo"
+        with patch("dearpygui.dearpygui.does_item_exist", return_value=True), \
+             patch("dearpygui.dearpygui.set_value"), \
+             patch("dearpygui.dearpygui.configure_item"), \
+             patch("dearpygui.dearpygui.hide_item"), \
+             patch("dearpygui.dearpygui.show_item"):
+            win._on_stream_transcript("mundo hoy")
+        self.assertEqual(win._transcript_raw_text, "hola mundo hoy")
+        win._asr_shutdown()
+
+    def test_stream_transcript_keeps_non_overlapping_append(self):
+        from src.ai_asr_ui.ui.window import AIAsrUIWindow
+
+        win = AIAsrUIWindow()
+        win._metrics = win._compute_layout_metrics(720, 520)
+        win._init_asr_controller()
+        win._measure_transcript_width = lambda s: float(len(s) * 10)
+        win._transcript_raw_text = "hola"
+        with patch("dearpygui.dearpygui.does_item_exist", return_value=True), \
+             patch("dearpygui.dearpygui.set_value"), \
+             patch("dearpygui.dearpygui.configure_item"), \
+             patch("dearpygui.dearpygui.hide_item"), \
+             patch("dearpygui.dearpygui.show_item"):
+            win._on_stream_transcript("mundo")
+        self.assertEqual(win._transcript_raw_text, "hola mundo")
+        win._asr_shutdown()
+
+    def test_stream_reveal_types_text_gradually(self):
+        from src.ai_asr_ui.ui.window import AIAsrUIWindow
+
+        win = AIAsrUIWindow()
+        win._metrics = win._compute_layout_metrics(720, 520)
+        win._init_asr_controller()
+        win._measure_transcript_width = lambda s: float(len(s) * 10)
+        with patch("dearpygui.dearpygui.does_item_exist", return_value=True), \
+             patch("dearpygui.dearpygui.set_value"), \
+             patch("dearpygui.dearpygui.configure_item"), \
+             patch("dearpygui.dearpygui.hide_item"), \
+             patch("dearpygui.dearpygui.show_item"):
+            # A streaming append from empty starts the typewriter reveal.
+            win._set_transcript_raw(
+                "hola mundo", caret_raw=10, scroll_to_caret=True, animate=True
+            )
+            self.assertTrue(win._stream_reveal_active)
+            self.assertEqual(win._stream_reveal_now, 0)
+            self.assertEqual(
+                win._stream_reveal_target, len(win._transcript_wrapped_text)
+            )
+            # Advancing frames reveals progressively until fully shown.
+            for _ in range(1000):
+                win._advance_stream_reveal()
+                if not win._stream_reveal_active:
+                    break
+            self.assertFalse(win._stream_reveal_active)
+            self.assertEqual(win._stream_reveal_now, win._stream_reveal_target)
+            self.assertEqual(
+                win._displayed_wrapped_len, len(win._transcript_wrapped_text)
+            )
+            # A subsequent non-append edit cancels the reveal and shows all.
+            win._set_transcript_raw("editado", caret_raw=7, scroll_to_caret=True)
+            self.assertFalse(win._stream_reveal_active)
+            self.assertEqual(
+                win._displayed_wrapped_len, len(win._transcript_wrapped_text)
+            )
+        win._asr_shutdown()
+
+    def test_toggle_failure_reflects_actual_off_state_and_error_footer(self):
+        from src.ai_asr_ui.ui.window import AIAsrUIWindow
+
+        win = AIAsrUIWindow()
+        win._metrics = win._compute_layout_metrics(720, 520)
+        win._init_asr_controller()
+        with patch("dearpygui.dearpygui.does_item_exist", return_value=True), \
+             patch("dearpygui.dearpygui.set_value") as mock_set_val, \
+             patch("dearpygui.dearpygui.configure_item"), \
+             patch.object(
+                 win._asr_service._capture,
+                 "arm",
+                 side_effect=RuntimeError("no microphone"),
+             ):
+            win.on_asr_switch_clicked()
+        self.assertFalse(win._switch_on)
+        self.assertFalse(win._asr_service.mic_enabled)
+        self.assertFalse(win._asr_service.drain_events() == [])
+        mock_set_val.assert_any_call("asr_footer_stream", "Microphone disabled")
+        win._asr_shutdown()
+
+    def test_clear_resets_latency_and_footer_per_state(self):
+        from src.ai_asr_ui.domain.models import RecordingState
+        from src.ai_asr_ui.ui.window import AIAsrUIWindow
+
+        win = AIAsrUIWindow()
+        win._metrics = win._compute_layout_metrics(720, 520)
+        win._init_asr_controller()
+        win._measure_transcript_width = lambda s: float(len(s) * 10)
+        win._transcript_raw_text = "hola"
+        win._stream_had_utterance = True
+        win._last_stream_elapsed_ms = 123
+        win._last_transcript_elapsed_ms = 123
+        win._asr_service._state = RecordingState.RECORDING
+        with patch("dearpygui.dearpygui.does_item_exist", return_value=True), \
+             patch("dearpygui.dearpygui.set_value") as mock_set_val, \
+             patch("dearpygui.dearpygui.configure_item"), \
+             patch("dearpygui.dearpygui.hide_item"), \
+             patch("dearpygui.dearpygui.show_item"):
+            win.on_asr_clear_clicked()
+            mock_set_val.assert_any_call(
+                "asr_footer_stream", "Recording… click the mic to stop"
+            )
+            win._asr_service._state = RecordingState.IDLE
+            win.on_asr_clear_clicked()
+            mock_set_val.assert_any_call("asr_footer_stream", "Stream: Encrypted")
+        self.assertEqual(win._last_stream_elapsed_ms, 0)
+        self.assertEqual(win._last_transcript_elapsed_ms, 0)
+        self.assertEqual(win._transcript_raw_text, "")
+        win._asr_shutdown()
+
     def test_editor_typing_backspace_enter_selection_and_arrows(self):
-        from src.ai_asr_ui.window import AIAsrUIWindow
+        from src.ai_asr_ui.ui.window import AIAsrUIWindow
 
         win = AIAsrUIWindow()
         win._metrics = win._compute_layout_metrics(720, 520)

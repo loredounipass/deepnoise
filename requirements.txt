@@ -5,6 +5,12 @@ dearpygui>=2.3.0
 pystray>=0.19.5
 Pillow>=10.0.0
 
+# AI ASR WebSocket streaming transport
+websocket-client>=1.6.0
+
+# AI ASR system-audio (WASAPI loopback) capture - microphone + remote audio mix
+pyaudiowpatch>=0.2.12
+
 # CLI batch audio decoding (deepnoise-cli)
 miniaudio>=1.73
 

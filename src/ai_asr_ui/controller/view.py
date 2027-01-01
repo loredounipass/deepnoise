@@ -9,9 +9,9 @@ the translation / input-state panes. Split verbatim out of the original
 
 import dearpygui.dearpygui as dpg
 
-from .domain.languages import language_name
-from .domain.models import RecordingState
-from .asr_constants import (
+from ..domain.languages import language_name
+from ..domain.models import RecordingState
+from ..asr_constants import (
     _HALO_DISABLED,
     _HALO_IDLE,
     _HALO_RECORDING,

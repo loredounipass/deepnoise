@@ -7,6 +7,7 @@ Deliberately free of recording, state-machine and UI concerns: the
 low-level failures onto domain errors.
 """
 
+from .adaptive import BackoffPolicy, LatencyTracker
 from .errors import (
     ConnectionFailure,
     HttpStatusFailure,
@@ -15,14 +16,21 @@ from .errors import (
     TransportError,
 )
 from .http_client import HttpClient
+from .http_stream import HttpChunkStreamClient
 from .whisper_client import WhisperAsrClient
+from .ws_stream import AsrStreamClient, StreamConnectionError
 
 __all__ = [
+    "BackoffPolicy",
+    "LatencyTracker",
     "ConnectionFailure",
     "HttpStatusFailure",
     "MalformedResponse",
     "TimeoutFailure",
     "TransportError",
     "HttpClient",
+    "HttpChunkStreamClient",
     "WhisperAsrClient",
+    "AsrStreamClient",
+    "StreamConnectionError",
 ]

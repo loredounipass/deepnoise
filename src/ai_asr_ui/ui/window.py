@@ -9,6 +9,7 @@ import ctypes
 from ctypes import wintypes
 import os
 import sys
+import time
 from typing import Optional
 
 import dearpygui.dearpygui as dpg
@@ -30,7 +31,7 @@ from src.UI.win32_window import (
 )
 
 from .assets import ICON_ICO_PATH
-from .controller import AsrControllerMixin
+from ..controller import AsrControllerMixin
 from .layout import AIAsrLayoutMixin
 from .themes import AIAsrThemesMixin
 
@@ -96,6 +97,13 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
         self._last_vp_size = (0, 0)
         self._min_w = self.s(520)
         self._min_h = self.s(380)
+        # Resize-smoothing state: while the viewport size is changing (an active
+        # drag), only the cheap container reflow runs each frame so the window
+        # grows without lag; the expensive text re-wrap / control re-render is
+        # deferred until the drag has been stable for a moment.
+        self._vp_last_change_t = 0.0
+        self._vp_finalize_pending = True
+        self._vp_settle_s = 0.15
 
     def s(self, val: float) -> int:
         """Scales a base pixel measurement by active monitor DPI."""
@@ -351,10 +359,24 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
         while dpg.is_dearpygui_running():
             cur_w = dpg.get_viewport_client_width()
             cur_h = dpg.get_viewport_client_height()
+            now = time.monotonic()
             if (cur_w, cur_h) != self._last_vp_size and cur_w >= self._min_w // 2 and cur_h >= self._min_h // 2:
-                self._relayout(cur_w, cur_h)
+                # Active resize drag: reflow the containers cheaply every frame
+                # so the window grows smoothly, and defer the expensive pass
+                # (text re-wrap / control re-render) until the drag settles.
+                self._vp_last_change_t = now
+                self._vp_finalize_pending = True
+                self._relayout(cur_w, cur_h, finalize=False)
                 if self._hwnd and sys.platform == "win32" and sys.getwindowsversion().build < 22000:
                     apply_rounded_window_region(self._hwnd, cur_w, cur_h, self.s(12))
+            elif (
+                self._vp_finalize_pending
+                and (now - self._vp_last_change_t) >= self._vp_settle_s
+            ):
+                # Resize settled: run the full relayout once so text wrapping
+                # and alignment snap back to the final geometry.
+                self._vp_finalize_pending = False
+                self._relayout(cur_w, cur_h, finalize=True)
             self._asr_poll()
             self._sync_exact_text_alignments()
             dpg.render_dearpygui_frame()

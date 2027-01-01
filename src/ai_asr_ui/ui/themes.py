@@ -32,7 +32,11 @@ class AIAsrThemesMixin:
 
         with dpg.font_registry():
             if p_reg and os.path.exists(p_reg):
-                self.font_transcript = dpg.add_font(p_reg, self.s(18))
+                # Heavier, bolder face for the transcript & translation panes
+                # (thicker / bold text). Falls back to the regular face when no
+                # bold font file is bundled or installed.
+                _bold_src = p_bold if (p_bold and os.path.exists(p_bold)) else p_reg
+                self.font_transcript = dpg.add_font(_bold_src, self.s(18))
                 self.font_body_lg = dpg.add_font(p_reg, self.s(15))
                 self.font_body_md = dpg.add_font(p_reg, self.s(13))
                 self.font_label = dpg.add_font(p_reg, self.s(12))

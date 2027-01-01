@@ -34,6 +34,8 @@ hiddenimports = [
     "cffi",
     "miniaudio",
     "_miniaudio",
+    "websocket",
+    "pyaudiowpatch",
     "src.router",
     "src.UI",
     "src.ai_asr_ui",

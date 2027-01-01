@@ -12,8 +12,15 @@ import dearpygui.dearpygui as dpg
 class LayoutRelayoutMixin:
     """Live resize reflow and measured text alignment."""
 
-    def _relayout(self, vp_w: int, vp_h: int):
-        """Reflows all containers, gradient surfaces, controls, and alignments on viewport resize."""
+    def _relayout(self, vp_w: int, vp_h: int, finalize: bool = True):
+        """Reflows all containers, gradient surfaces, controls, and alignments on viewport resize.
+
+        ``finalize=False`` runs only the cheap container reflow (so an active
+        resize drag grows the window smoothly without per-frame lag) and skips
+        the expensive transcript re-wrap / control re-render; the caller runs a
+        ``finalize=True`` pass once the drag settles to snap text back into
+        place. Defaults to a full relayout for every other caller.
+        """
         m = self._compute_layout_metrics(vp_w, vp_h)
         self._metrics = m
         self._last_vp_size = (vp_w, vp_h)
@@ -103,7 +110,7 @@ class LayoutRelayoutMixin:
         close_sz = self.s(24)
         dpg.set_item_pos("btn_asr_history_close", [dw - self.s(12) - close_sz, (hh - close_sz) // 2])
 
-        if hasattr(self, "_asr_service"):
+        if finalize and hasattr(self, "_asr_service"):
             self._render_switch()
             self._render_mic_state()
             if hasattr(self, "_rewrap_transcript_for_current_width"):
