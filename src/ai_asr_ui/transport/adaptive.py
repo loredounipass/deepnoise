@@ -206,3 +206,43 @@ class BackoffPolicy:
             if self.jitter:
                 delay = self._rng.uniform(delay / 2.0, delay)
             return max(0.0, delay)
+
+
+def suggest_chunk_interval_s(
+    rtf_ewma: float,
+    rtf_samples: int,
+    base_interval_s: float,
+    batch_cap_s: float,
+    min_samples: int = 3,
+) -> Optional[float]:
+    """Returns an adapted chunk-interval suggestion, or None to keep the base.
+
+    Shared by the HTTP and WebSocket stream clients so both transports adapt
+    to the backend's real-time factor (processing seconds per spoken audio
+    second) with identical bands, relative to the configured base interval:
+
+    * RTF <= 0.35  -> 0.4 x base (floored at 2 s) - very fast backend (GPU):
+      shorter chunks for more responsive transcripts.
+    * RTF <= 0.7   -> 0.6 x base (floored at 2 s) - fast backend.
+    * RTF <= 1.3   -> None - the backend keeps up with live speech; keep base.
+    * RTF >  1.3   -> 1.6 x base (capped by the batch window) - struggling
+      backend: longer chunks mean fewer requests/messages, each amortizing
+      the backend's large fixed per-request overhead over more audio.
+
+    Returns None before ``min_samples`` RTF samples exist (nothing learned
+    yet), meaning "keep the configured interval".
+    """
+    if int(rtf_samples) < min_samples:
+        return None
+    rtf = float(rtf_ewma)
+    if rtf <= 0.0:
+        return None
+    base = max(1.0, float(base_interval_s))
+    if rtf <= 0.35:
+        return max(2.0, base * 0.4)
+    if rtf <= 0.7:
+        return max(2.0, base * 0.6)
+    if rtf <= 1.3:
+        return None
+    cap = max(base, float(batch_cap_s))
+    return min(base * 1.6, cap)

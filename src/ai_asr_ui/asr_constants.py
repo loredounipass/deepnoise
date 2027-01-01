@@ -32,8 +32,12 @@ _SWITCH_OFF_FILL = (195, 202, 212, 255)
 _SWITCH_OFF_BORDER = (170, 178, 190, 255)
 
 _HALO_IDLE = (0, 102, 204, 42)
-_HALO_RECORDING = (217, 48, 37, 70)
-_HALO_TRANSCRIBING = (195, 115, 15, 70)
+# Recording is the click-to-STOP cue: vivid red and opaque enough to read
+# clearly on the light silver capsule (a washed-out tint reads as pink/
+# yellow and fails to signal "stop"). Transcribing stays a deeper amber so
+# the two active states are never confusable.
+_HALO_RECORDING = (225, 29, 46, 215)
+_HALO_TRANSCRIBING = (217, 119, 6, 150)
 _HALO_DISABLED = (140, 148, 160, 40)
 
 _STATUS_NEUTRAL = (90, 99, 114, 255)
@@ -41,6 +45,13 @@ _STATUS_RECORDING = (0, 102, 204, 255)
 _STATUS_TRANSCRIBING = (195, 115, 15, 255)
 _STATUS_READY = (22, 138, 72, 255)
 _STATUS_ERROR = (210, 45, 45, 255)
+
+# Title-bar badge dots: ASR badge (blue = standby / HTTP fallback waiting
+# for WS, green = live on WS) and WS badge (green = link up, red = down).
+_ASR_DOT_STANDBY = (0, 102, 204, 255)
+_ASR_DOT_LIVE = (22, 138, 72, 255)
+_WS_DOT_OK = (22, 138, 72, 255)
+_WS_DOT_DOWN = (210, 45, 45, 255)
 
 _FOOTER_IDLE_TEXT = "Stream: Encrypted"
 

@@ -77,6 +77,30 @@ class _StreamSessionMixin:
                 self._handle_stream_event(event, session)
 
 
+    # APPLIES THE STREAM CLIENT'S BACKEND-SPEED CHUNK-INTERVAL SUGGESTION.
+    # A fast backend (GPU, low RTF) shortens chunks for more responsive
+    # transcripts; a struggling backend (RTF > 1) lengthens them so fewer
+    # requests pile up. The segmenter reads chunk_interval_s per block, so
+    # the change takes effect on the next heartbeat without a reset.
+    def _apply_stream_interval_suggestion(self, stream, seg) -> None:
+        if seg is None:
+            return
+        suggest = getattr(stream, "suggested_chunk_interval_s", None)
+        if suggest is None:
+            return
+        try:
+            current = float(getattr(seg, "chunk_interval_s", 0.0))
+            target = float(suggest)
+        except (TypeError, ValueError):
+            return
+        if target > 0.0 and abs(current - target) >= 0.5:
+            seg.chunk_interval_s = target
+            self._log(
+                f"adaptive chunk interval: {current:.1f}s -> {target:.1f}s "
+                f"(backend RTF {getattr(stream, 'backend_rtf_s', 0.0):.2f})"
+            )
+
+
     # RETURNS TRUE WHEN A STOPPED SESSION HAS EXCEEDED ITS FINALIZE TIMEOUT.
     def _session_timed_out(self, stream, session: _StreamSession) -> bool:
         if session.stop_requested_at is None:
@@ -105,6 +129,10 @@ class _StreamSessionMixin:
                 now = time.monotonic()
                 if now - last_diag >= 2.0:
                     last_diag = now
+                    try:
+                        self._apply_stream_interval_suggestion(stream, seg)
+                    except Exception:
+                        pass
                     blocks = getattr(seg, "blocks_fed", -1) if seg is not None else -1
                     peak = getattr(seg, "peak_rms", 0.0) if seg is not None else 0.0
                     emitted = getattr(seg, "chunks_emitted", -1) if seg is not None else -1

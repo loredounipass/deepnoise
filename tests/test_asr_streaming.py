@@ -1381,7 +1381,11 @@ class TestTranscriptionService(unittest.TestCase):
     """Tests streaming/batch orchestration, races, and error ordering."""
 
     def _make_service(self, config=None):
-        config = config or AsrServiceConfig()
+        if config is None:
+            # The production default transport is "ws"; service tests stay
+            # offline/deterministic by pinning the HTTP transport unless a
+            # test explicitly asks for something else.
+            config = AsrServiceConfig(stream_transport="http")
         service = TranscriptionService(config=config)
         capture = _FakeCapture()
         service._capture = capture
@@ -2266,6 +2270,35 @@ class TestWsStreamClient(unittest.TestCase):
                 self.assertEqual(client.dropped_chunks, 0)
             finally:
                 client.close()
+
+    def test_zombie_receiver_from_superseded_connection_never_ends_session(self):
+        """Regression for the mid-stream-drop flake: the receiver of a dead,
+        already-superseded connection must NOT be allowed to end the session
+        even when a stop was already delivered on the live connection. Its
+        delayed error used to set _done_seen without clean_finish, racing the
+        legit "done" of the live receiver and reporting "disconnected"."""
+        client = AsrStreamClient(AsrServiceConfig())
+        try:
+            generation = client._generation
+            old_ws = object()   # the dead, superseded connection
+            new_ws = object()   # the live connection after reconnect
+            client._ws = new_ws
+            client._stop_sent = True  # stop already delivered on the new link
+
+            # The zombie (old_ws) must be treated as "link lost" (reconnect
+            # pending) so its finally does NOT set _done_seen / _running.
+            self.assertTrue(
+                client._flag_link_lost(generation, old_ws),
+                "a superseded connection's receiver must never end the session",
+            )
+            # The LIVE connection's receiver, with stop already sent, is the
+            # genuine final drop → "disconnected" (no reconnect).
+            self.assertFalse(
+                client._flag_link_lost(generation, new_ws),
+                "a live connection's drop after stop is final",
+            )
+        finally:
+            client.close()
 
     def test_drop_after_stop_sent_winds_down_without_reconnect(self):
         """After {"type":"stop"} was delivered, a dropped connection is final:

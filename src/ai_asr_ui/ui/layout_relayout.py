@@ -32,6 +32,7 @@ class LayoutRelayoutMixin:
         dpg.set_item_pos("btn_asr_close", [tp["x_close"], tp["btn_y"]])
         dpg.set_item_pos("btn_asr_history", [tp["x_history"], tp["btn_y"]])
         dpg.set_item_pos("asr_ready_pill_wrap", [tp["pill_x"], tp["pill_y"]])
+        dpg.set_item_pos("asr_ws_pill_wrap", [tp["ws_pill_x"], tp["pill_y"]])
 
         for div_tag, y_div in (("asr_div_1", m["y_div1"]), ("asr_div_2", m["y_div2"]), ("asr_div_3", m["y_div3"])):
             dpg.configure_item(div_tag, pos=[1, y_div], width=inner_w, height=1)
@@ -163,6 +164,11 @@ class LayoutRelayoutMixin:
         dpg.set_item_pos(
             "asr_ready_text",
             [self.s(18), int(round((tp["pill_h"] - ts_ready[1]) * 0.5))],
+        )
+        ts_ws = dpg.get_text_size("WS", font=self.font_label_bold) if self.font_label_bold else [20, 12]
+        dpg.set_item_pos(
+            "asr_ws_pill_text",
+            [self.s(18), int(round((tp["pill_h"] - ts_ws[1]) * 0.5))],
         )
 
         fh = m["footer_h"]

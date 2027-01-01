@@ -43,7 +43,10 @@ class AsrServiceConfig:
     asr_max_audio_seconds: float = 28.0
 
     stream_enabled: bool = True
-    stream_transport: str = "http"
+    # "ws" streams utterances over the WebSocket /stream endpoint (the
+    # transport adapts to backend speed via RTF-learned chunk intervals);
+    # "http" falls back to parallel /asr chunk uploads.
+    stream_transport: str = "ws"
     stream_http_max_workers: int = 4
     stream_batch_max_seconds: float = 24.0
     stream_chunk_retries: int = 2
@@ -51,7 +54,12 @@ class AsrServiceConfig:
     stream_chunk_interval_s: float = 10.0
     stream_silence_ms: float = 1000.0
     stream_chunk_min_seconds: float = 0.1
-    stream_max_queue_chunks: int = 2
+    stream_max_queue_chunks: int = 2         # WS-only: max chunks kept in flight per session
+    # --- WebSocket → HTTP failover (ws primary, http backup, auto-recovery) ---
+    stream_failover_dead_s: float = 20.0     # WS link down this long → fail over to HTTP
+    stream_failover_recover_stable_s: float = 5.0  # WS must stay up this long → switch back
+    stream_failover_probe_s: float = 12.0    # background WS reconnect-probe interval while on backup
+    stream_ws_retry_after_s: float = 30.0    # skip the WS attempt at the next recording for this long after a failure
     stream_connect_timeout_s: float = 10.0
     stream_finalize_timeout_s: float = 900.0
     stream_slow_latency_s: float = 30.0

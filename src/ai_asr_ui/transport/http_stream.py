@@ -42,7 +42,7 @@ from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
 from ..config import AsrServiceConfig, DEFAULT_ASR_CONFIG
 from ..textutils.transcript_quality import StreamTranscriptSanitizer
-from .adaptive import BackoffPolicy, LatencyTracker
+from .adaptive import BackoffPolicy, LatencyTracker, suggest_chunk_interval_s
 from .stream_breaker import _HealthBreaker
 from .stream_request import _StreamRequestMixin
 from .stream_workers import _StreamWorkersMixin
@@ -83,6 +83,11 @@ class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
             ),
         )
         self._pressure = LatencyTracker(
+            alpha=float(getattr(self.config, "request_latency_alpha", 0.3))
+        )
+        # EWMA of the backend's real-time factor (processing seconds per
+        # spoken audio second), used to suggest adaptive chunk intervals.
+        self._rtf = LatencyTracker(
             alpha=float(getattr(self.config, "request_latency_alpha", 0.3))
         )
         self._desired_workers = max(
@@ -141,6 +146,7 @@ class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
             self._sanitizer.reset()
             self._backoff.reset()
             self._breaker.reset()
+            self._rtf.reset()
             self._desired_workers = max(
                 1, int(getattr(self.config, "stream_http_max_workers", 4))
             )
@@ -199,6 +205,45 @@ class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
     def queued_chunks(self) -> int:
         with self._cv:
             return max(0, self._seq - self._emitted_chunks)
+
+
+    # TRANSPORT STATUS SNAPSHOT FOR THE UI BADGES.
+    def transport_status(self) -> Dict[str, Any]:
+        return {"mode": "http", "ws_healthy": False}
+
+
+    # RETURNS THE EWMA ROUND-TRIP LATENCY OF /ASR REQUESTS (0 WHEN UNKNOWN).
+    @property
+    def avg_request_latency_s(self) -> float:
+        return self._pressure.ewma_s
+
+
+    # RETURNS THE EWMA REAL-TIME FACTOR: backend processing seconds per
+    # spoken audio second (0 when no sample has completed yet). RTF < 1 means
+    # the backend keeps up with live speech; RTF > 1 means it falls behind.
+    @property
+    def backend_rtf_s(self) -> float:
+        return self._rtf.ewma_s
+
+
+    # RETURNS A CHUNK-INTERVAL SUGGESTION ADAPTED TO BACKEND SPEED, OR NONE.
+    # A fast backend (low RTF, e.g. GPU) gets shorter, more responsive
+    # chunks; a struggling backend (RTF > 1) gets longer chunks so fewer
+    # requests pile up (coalescing merges the rest). Returns None in the
+    # healthy middle band and before enough samples exist, meaning "keep the
+    # configured stream_chunk_interval_s".
+    @property
+    def suggested_chunk_interval_s(self) -> Optional[float]:
+        return suggest_chunk_interval_s(
+            rtf_ewma=self._rtf.ewma_s,
+            rtf_samples=self._rtf.samples,
+            base_interval_s=float(
+                getattr(self.config, "stream_chunk_interval_s", 10.0)
+            ),
+            batch_cap_s=float(
+                getattr(self.config, "stream_batch_max_seconds", 24.0)
+            ),
+        )
 
 
     # RETURNS THE BYTES-PER-SECOND FOR THE CONFIGURED AUDIO FORMAT.

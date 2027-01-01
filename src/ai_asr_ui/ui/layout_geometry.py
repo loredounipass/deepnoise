@@ -75,6 +75,9 @@ class LayoutGeometryMixin:
         pill_h = self.s(22)
         pill_x = x_history - self.s(8) - pill_w
         pill_y = (h - pill_h) // 2
+        # Compact WS health badge sits to the left of the ASR pill.
+        ws_pill_w = self.s(56)
+        ws_pill_x = pill_x - self.s(6) - ws_pill_w
         return {
             "x_close": x_close,
             "x_max": x_max,
@@ -85,6 +88,8 @@ class LayoutGeometryMixin:
             "pill_y": pill_y,
             "pill_w": pill_w,
             "pill_h": pill_h,
+            "ws_pill_x": ws_pill_x,
+            "ws_pill_w": ws_pill_w,
         }
 
 

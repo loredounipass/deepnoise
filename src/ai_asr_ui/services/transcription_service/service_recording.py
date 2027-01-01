@@ -12,10 +12,11 @@ from typing import Optional
 from ...domain.languages import get_language
 from ...domain.models import RecordingState
 from ...transport.http_stream import HttpChunkStreamClient
-from ...transport.ws_stream import AsrStreamClient, StreamConnectionError
+from ...transport.ws_stream import StreamConnectionError
 from ..audio_capture import CaptureError
 from ..audio_segmenter import AudioSegmenter
 from .events import EVENT_ERROR, EVENT_MIC_ENABLED
+from .failover_stream import FailoverStream
 from .session import _StreamSession
 
 class _RecordingControlMixin:
@@ -265,7 +266,17 @@ class _RecordingControlMixin:
                     f"Live streaming unavailable ({err}); recording in batch mode.",
                 )
                 return None
-        stream = AsrStreamClient(self.config)
+        # "ws" (and any unknown value): WebSocket primary with automatic
+        # HTTP failover + recovery. The service health memory skips the WS
+        # attempt while the backend recently proved WS-unreachable, so a
+        # dead backend does not cost a 10 s connect timeout every recording.
+        stream = FailoverStream(
+            config=self.config,
+            asr_client=self._client,
+            ws_suppressed=time.monotonic() < getattr(self, "_ws_down_until", 0.0),
+            on_ws_down=self._note_ws_down,
+            on_ws_up=self._note_ws_up,
+        )
         try:
             stream.connect(language)
             return stream
@@ -285,6 +296,14 @@ class _RecordingControlMixin:
                 f"Live streaming unavailable ({err}); recording in batch mode.",
             )
             return None
+
+    # RECORDS A WEBSOCKET FAILURE SO THE NEXT RECORDING SKIPS THE WS ATTEMPT.
+    def _note_ws_down(self, retry_after_s: float) -> None:
+        self._ws_down_until = time.monotonic() + max(0.0, float(retry_after_s))
+
+    # CLEARS THE WEBSOCKET FAILURE MEMORY WHEN THE LINK RECOVERS.
+    def _note_ws_up(self) -> None:
+        self._ws_down_until = 0.0
 
 
     # STOPS RECORDING WHEN THE MAX-DURATION TIMER FIRES.

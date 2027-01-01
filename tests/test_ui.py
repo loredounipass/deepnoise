@@ -6,6 +6,7 @@ voice test state machine, and Win32 integration.
 import unittest
 from unittest.mock import MagicMock, patch
 import threading
+import time
 import numpy as np
 
 
@@ -231,9 +232,13 @@ class TestAIAsrUIModule(unittest.TestCase):
             win.on_asr_mic_clicked()
             self.assertEqual(win._asr_service.state, RecordingState.IDLE)
 
-            # Toggle switch ON
+            # Toggle switch ON. Arming runs on a worker thread: the switch
+            # flips optimistically and the service catches up once armed.
             win.on_asr_switch_clicked()
             self.assertTrue(win._switch_on)
+            deadline = time.monotonic() + 5.0
+            while win._asr_arming and time.monotonic() < deadline:
+                time.sleep(0.01)
             self.assertTrue(win._asr_service.mic_enabled)
 
             # Swap language
@@ -242,12 +247,16 @@ class TestAIAsrUIModule(unittest.TestCase):
             self.assertEqual(win._lang_target, "en")
             self.assertEqual(win._asr_service.active_language, "es")
 
-            # Mic click while switch ON starts recording. Streaming is stubbed
-            # out so this stays a deterministic, offline test of the batch path
-            # (the live streaming path is covered by the end-to-end checks).
+            # Mic click while switch ON starts recording (on a worker thread —
+            # the click handler never blocks). Streaming is stubbed out so
+            # this stays a deterministic, offline test of the batch path (the
+            # live streaming path is covered by the end-to-end checks).
             with patch.object(win._asr_service._capture, "start") as mock_start, \
                  patch.object(win._asr_service, "_try_open_stream", return_value=None):
                 win.on_asr_mic_clicked()
+                deadline = time.monotonic() + 5.0
+                while getattr(win, "_asr_starting", False) and time.monotonic() < deadline:
+                    time.sleep(0.01)
                 mock_start.assert_called_once()
                 self.assertEqual(win._asr_service.state, RecordingState.RECORDING)
             win._asr_shutdown()
@@ -522,10 +531,22 @@ class TestAIAsrUIModule(unittest.TestCase):
                  side_effect=RuntimeError("no microphone"),
              ):
             win.on_asr_switch_clicked()
-        self.assertFalse(win._switch_on)
-        self.assertFalse(win._asr_service.mic_enabled)
-        self.assertFalse(win._asr_service.drain_events() == [])
-        mock_set_val.assert_any_call("asr_footer_stream", "Microphone disabled")
+            # Optimistic UI: the switch flips on instantly while arming runs
+            # on a worker thread; the failure is reflected when the next
+            # render frame drains the service events.
+            self.assertTrue(win._switch_on)
+            mock_set_val.assert_any_call(
+                "asr_footer_stream", "Enabling microphone…"
+            )
+            deadline = time.monotonic() + 5.0
+            while win._asr_arming and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertFalse(win._asr_service.mic_enabled)
+            # The failure events are queued for the render frame to drain.
+            self.assertGreater(win._asr_service._events.qsize(), 0)
+            win._asr_poll()
+            self.assertFalse(win._switch_on)
+            mock_set_val.assert_any_call("asr_footer_stream", "no microphone")
         win._asr_shutdown()
 
     def test_clear_resets_latency_and_footer_per_state(self):

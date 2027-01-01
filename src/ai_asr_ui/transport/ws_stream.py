@@ -41,12 +41,13 @@ thread-per-session model without an asyncio rewrite.
 
 import queue
 import threading
-from typing import Any, Dict, List, Optional
+from collections import deque
+from typing import Any, Deque, Dict, List, Optional, Tuple
 
 import websocket  # websocket-client
 
 from ..config import AsrServiceConfig, DEFAULT_ASR_CONFIG
-from .adaptive import BackoffPolicy
+from .adaptive import BackoffPolicy, LatencyTracker, suggest_chunk_interval_s
 from .errors import TransportError
 from .ws_transport import _STOP, _StreamTransportMixin
 
@@ -81,6 +82,29 @@ class AsrStreamClient(_StreamTransportMixin):
                 getattr(self.config, "retry_max_amplification", 4.0)
             ),
         )
+        # Backend-speed model (same bands as the HTTP transport): EWMA of
+        # per-chunk round-trip latencies and of the real-time factor
+        # (processing seconds per spoken audio second).
+        self._rtf = LatencyTracker(
+            alpha=float(getattr(self.config, "request_latency_alpha", 0.3))
+        )
+        self._pressure = LatencyTracker(
+            alpha=float(getattr(self.config, "request_latency_alpha", 0.3))
+        )
+        # Sent-but-not-yet-acked chunks: (sent_at, audio_seconds, pcm), FIFO.
+        # Doubles as the in-flight cap signal: the backend gateway processes
+        # one message per session at a time, so the sender keeps at most
+        # stream_max_queue_chunks chunks outstanding instead of letting the
+        # socket buffers fill up and forcing spurious reconnects. The PCM
+        # bytes let a failover re-send exactly what the backend never acked.
+        self._inflight: Deque[Tuple[float, float, bytes]] = deque()
+        self._ws_max_inflight = max(
+            1, int(getattr(self.config, "stream_max_queue_chunks", 2))
+        )
+        # The binary chunk the sender holds in hand (dequeued, not yet on the
+        # socket). Tracked so a failover can re-send it too: it is invisible
+        # to both the send queue and the in-flight list while in hand.
+        self._pending_send: Optional[bytes] = None
         self.dropped_chunks = 0
         self.segments_received = 0
         self.reconnects = 0
@@ -122,6 +146,10 @@ class AsrStreamClient(_StreamTransportMixin):
             self._link_lost.clear()
             self._stop_sent = False
             self._reconnect_policy.reset()
+            self._rtf.reset()
+            self._pressure.reset()
+            self._inflight.clear()
+            self._pending_send = None
             self.clean_finish = False
             self.last_error_code = None
             self.last_error_message = None
@@ -151,18 +179,84 @@ class AsrStreamClient(_StreamTransportMixin):
             return bool(self._running and self._ws is not None and self._ws.connected)
 
 
+    # TRANSPORT STATUS SNAPSHOT FOR THE UI BADGES.
+    def transport_status(self) -> Dict[str, Any]:
+        return {"mode": "ws", "ws_healthy": bool(self.is_connected)}
+
+
     # RETURNS TRUE ONCE THE RECEIVER THREAD HAS FINISHED.
     @property
     def finished(self) -> bool:
         return self._done_seen.is_set()
 
 
-    # RETURNS THE NUMBER OF AUDIO CHUNKS WAITING IN THE SEND QUEUE.
+    # RETURNS THE NUMBER OF AUDIO CHUNKS ACCEPTED BUT NOT YET ACKNOWLEDGED
+    # (waiting in the send queue plus sent and awaiting a transcript).
     @property
     def queued_chunks(self) -> int:
         with self._lock:
+            return self._send_queue.qsize() + len(self._inflight)
+
+
+    # TAKES AND CLEARS ALL CHUNKS THE BACKEND NEVER ACKNOWLEDGED — in-flight,
+    # in hand, and still queued — in spoken order. Used by the transport
+    # failover to re-send the untranscribed audio over a backup transport
+    # before this client is closed. At-most-once per successful send holds:
+    # chunks already acked are NOT returned (their transcripts arrived).
+    def take_unacked_chunks(self) -> List[bytes]:
+        with self._lock:
+            chunks: List[bytes] = [
+                pcm for _sent_at, _audio_s, pcm in self._inflight
+            ]
+            self._inflight.clear()
+            in_hand = self._pending_send
+            self._pending_send = None
             q = self._send_queue
-        return q.qsize()
+        if in_hand:
+            chunks.append(bytes(in_hand))
+        while True:
+            try:
+                item = q.get_nowait()
+            except queue.Empty:
+                break
+            if item is _STOP or item is None:
+                continue
+            if isinstance(item, (bytes, bytearray)):
+                chunks.append(bytes(item))
+        return chunks
+
+
+    # RETURNS THE EWMA ROUND-TRIP LATENCY OF TRANSCRIBED CHUNKS (0 WHEN UNKNOWN).
+    @property
+    def avg_request_latency_s(self) -> float:
+        return self._pressure.ewma_s
+
+
+    # RETURNS THE EWMA REAL-TIME FACTOR: backend processing seconds per
+    # spoken audio second (0 when no chunk has been acked yet). RTF < 1 means
+    # the backend keeps up with live speech; RTF > 1 means it falls behind.
+    @property
+    def backend_rtf_s(self) -> float:
+        return self._rtf.ewma_s
+
+
+    # RETURNS A CHUNK-INTERVAL SUGGESTION ADAPTED TO BACKEND SPEED, OR NONE.
+    # Same bands as the HTTP transport (see adaptive.suggest_chunk_interval_s):
+    # a fast backend (GPU) gets shorter utterances, a struggling backend gets
+    # longer ones so fewer messages pile up behind the sequential gateway.
+    # The session pump applies this to the AudioSegmenter mid-recording.
+    @property
+    def suggested_chunk_interval_s(self) -> Optional[float]:
+        return suggest_chunk_interval_s(
+            rtf_ewma=self._rtf.ewma_s,
+            rtf_samples=self._rtf.samples,
+            base_interval_s=float(
+                getattr(self.config, "stream_chunk_interval_s", 10.0)
+            ),
+            batch_cap_s=float(
+                getattr(self.config, "stream_batch_max_seconds", 24.0)
+            ),
+        )
 
 
     # QUEUES ONE PCM CHUNK FOR SENDING WITHOUT DROPPING AUDIO.

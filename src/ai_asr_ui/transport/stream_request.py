@@ -68,9 +68,14 @@ class _StreamRequestMixin:
                 )
                 if self._is_closing(generation):
                     return ("cancelled", None)
+                elapsed = time.monotonic() - started
                 self._backoff.record_success()
                 self._breaker.record_success()
-                self._pressure.observe(time.monotonic() - started)
+                self._pressure.observe(elapsed)
+                # Real-time factor: processing seconds per spoken audio
+                # second. Feeds the adaptive chunk-interval suggestion.
+                if audio_seconds > 0:
+                    self._rtf.observe(elapsed / float(audio_seconds))
                 return ("transcript", result)
             except EmptyTranscriptError:
                 return ("empty", None)

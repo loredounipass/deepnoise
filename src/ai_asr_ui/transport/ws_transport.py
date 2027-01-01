@@ -36,6 +36,55 @@ class _StreamTransportMixin:
             return False
 
 
+    # REMEMBERS A SUCCESSFULLY SENT CHUNK FOR RTF MEASUREMENT AND THE
+    # IN-FLIGHT CAP. The backend gateway transcribes one message per session
+    # at a time, so keeping only a couple of chunks outstanding avoids
+    # filling the socket buffers (which would force spurious reconnects on
+    # slow backends); overflow simply waits in the unbounded send queue.
+    # The PCM bytes are kept alongside the timing so a failover can re-send
+    # exactly the chunks the backend never acknowledged.
+    def _track_chunk_sent(self, pcm_bytes: bytes) -> None:
+        bps = max(
+            1,
+            int(self.config.sample_rate_hz)
+            * int(self.config.channels)
+            * int(self.config.sample_width_bytes),
+        )
+        with self._lock:
+            self._inflight.append(
+                (time.monotonic(), len(pcm_bytes) / float(bps), bytes(pcm_bytes))
+            )
+
+
+    # WAITS UNTIL FEWER THAN N CHUNKS ARE OUTSTANDING. Returns False when the
+    # generation is stale or the link dropped while waiting (the sender then
+    # reconnects and retries the same chunk).
+    def _wait_inflight_slot(self, generation: int) -> bool:
+        while True:
+            with self._lock:
+                if generation != self._generation or not self._running:
+                    return False
+                if len(self._inflight) < self._ws_max_inflight:
+                    return True
+                if self._link_lost.is_set():
+                    return False
+            time.sleep(0.05)
+
+
+    # POPS THE OLDEST OUTSTANDING CHUNK AND LEARNS THE BACKEND'S SPEED from
+    # the round-trip. Called when a transcript (or per-chunk error) arrives:
+    # the gateway consumes one message per event, FIFO.
+    def _observe_chunk_result(self) -> None:
+        with self._lock:
+            if not self._inflight:
+                return
+            sent_at, audio_s, _pcm = self._inflight.popleft()
+        elapsed = time.monotonic() - sent_at
+        self._pressure.observe(elapsed)
+        if audio_s > 0:
+            self._rtf.observe(elapsed / float(audio_s))
+
+
     # SENDS QUEUED CHUNKS; RECONNECTS WITH BACKOFF WHEN THE LINK DROPS.
     def _sender_loop(self, generation: int, ws, send_queue) -> None:
         current = None
@@ -65,6 +114,11 @@ class _StreamTransportMixin:
                                 return
                             continue
                         continue
+                    if current is not _STOP:
+                        # Remember the in-hand chunk so a failover can
+                        # re-send it if it never reaches the socket.
+                        with self._lock:
+                            self._pending_send = current
                 if self._link_lost.is_set():
                     self._link_lost.clear()
                     ws = self._reconnect(generation, ws)
@@ -78,12 +132,30 @@ class _StreamTransportMixin:
                     if ws is None:
                         return
                     continue
+                # Keep at most _ws_max_inflight chunks outstanding so a slow
+                # backend never overflows the socket buffers mid-send.
+                if not self._wait_inflight_slot(generation):
+                    with self._lock:
+                        stale = (
+                            generation != self._generation
+                            or not self._running
+                        )
+                    if stale:
+                        return
+                    self._link_lost.clear()
+                    ws = self._reconnect(generation, ws)
+                    if ws is None:
+                        return
+                    continue
                 if not self._safe_send(ws, current):
                     self._link_lost.clear()
                     ws = self._reconnect(generation, ws)
                     if ws is None:
                         return
                     continue
+                self._track_chunk_sent(current)
+                with self._lock:
+                    self._pending_send = None
                 current = None
         finally:
             with self._lock:
@@ -158,6 +230,10 @@ class _StreamTransportMixin:
                     return None
                 self._ws = new_ws
                 self.reconnects += 1
+                # Chunks sent on the previous connection are never re-sent,
+                # so their transcripts can no longer arrive: drop the stale
+                # in-flight bookkeeping instead of mis-pairing later acks.
+                self._inflight.clear()
                 receiver = threading.Thread(
                     target=self._receiver_loop,
                     args=(generation, new_ws),
@@ -174,10 +250,16 @@ class _StreamTransportMixin:
         with self._lock:
             if generation != self._generation:
                 return True
-            if self._stop_sent:
-                return False
+            # A receiver whose socket is no longer the current one belongs to
+            # a SUPERSEDED connection (a reconnect already replaced it). It is
+            # a zombie: it must never end the session — not even when a stop
+            # was already sent on the newer connection. Without this priority
+            # the zombie's finally would set _done_seen without clean_finish
+            # and race the legit "done" of the live receiver ("disconnected").
             if ws is not None and self._ws is not ws:
                 return True
+            if self._stop_sent:
+                return False
             self._link_lost.set()
             return True
 
@@ -215,6 +297,7 @@ class _StreamTransportMixin:
                     self._events.put(event)
                     if etype == "transcript":
                         self.segments_received += 1
+                        self._observe_chunk_result()
                     elif etype == "done":
                         self.clean_finish = True
                         self._done_seen.set()
@@ -222,6 +305,11 @@ class _StreamTransportMixin:
                     elif etype == "error":
                         self.last_error_code = event.get("code")
                         self.last_error_message = event.get("message")
+                        # A per-chunk error means the gateway consumed one
+                        # message without a transcript (it then continues);
+                        # session-level errors close the link, and the
+                        # reconnect path clears the in-flight state anyway.
+                        self._observe_chunk_result()
         finally:
             with self._lock:
                 if generation == self._generation and not reconnect_pending:

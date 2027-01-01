@@ -122,8 +122,21 @@ class AsrViewMixin:
         dpg.configure_item("asr_mic_halo", fill=halo, color=halo)
 
 
-    # RENDERS THE SOURCE AND TARGET LANGUAGE BUTTON LABELS.
+    # RENDERS THE LANGUAGE BUTTON LABELS AND THEIR ENABLED STATE.
+    # Language selection only applies to the NEXT recording: while a
+    # recording or transcription session is active the buttons are disabled,
+    # so the UI never advertises a language the live session isn't using.
     def _render_language_buttons(self):
+        service = getattr(self, "_asr_service", None)
+        state = service.state if service is not None else RecordingState.IDLE
+        busy = state in (RecordingState.RECORDING, RecordingState.TRANSCRIBING)
+        for tag in (
+            "btn_asr_source_lang",
+            "btn_asr_swap_lang",
+            "btn_asr_target_lang",
+        ):
+            if dpg.does_item_exist(tag):
+                dpg.configure_item(tag, enabled=not busy)
         if dpg.does_item_exist("btn_asr_source_lang"):
             dpg.configure_item("btn_asr_source_lang", label=language_name(self._lang_source))
         if dpg.does_item_exist("btn_asr_target_lang"):

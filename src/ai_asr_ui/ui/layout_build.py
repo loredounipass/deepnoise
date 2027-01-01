@@ -8,6 +8,8 @@ Split verbatim out of the original ``layout`` module.
 
 import dearpygui.dearpygui as dpg
 
+from ..asr_constants import _WS_DOT_OK
+
 
 class LayoutBuildMixin:
     """Constructs the root window, chrome bars, and history overlay."""
@@ -137,6 +139,46 @@ class LayoutBuildMixin:
                 if self.font_label_bold:
                     dpg.bind_item_font("asr_ready_text", self.font_label_bold)
             dpg.bind_item_theme("asr_ready_pill_wrap", self.theme_asr_chrome_bar)
+
+            # Compact WS health badge: green dot = WebSocket link up,
+            # red dot = down (streaming via the HTTP backup). The controller
+            # recolors the dot and the ASR badge dot from transport status.
+            wx = tp["ws_pill_x"]
+            ww = tp["ws_pill_w"]
+            with dpg.child_window(
+                tag="asr_ws_pill_wrap",
+                pos=[wx, py],
+                width=ww,
+                height=ph,
+                border=False,
+                no_scrollbar=True,
+                no_scroll_with_mouse=True,
+            ):
+                with dpg.drawlist(width=ww, height=ph, tag="asr_ws_pill_dl"):
+                    dpg.draw_rectangle(
+                        (0, 0),
+                        (ww, ph),
+                        rounding=ph / 2.0,
+                        fill=(246, 248, 252, 255),
+                        color=(195, 202, 212, 255),
+                        tag="asr_ws_pill_rect",
+                    )
+                    dpg.draw_circle(
+                        (self.s(11), ph / 2.0),
+                        self.s(3.0),
+                        fill=_WS_DOT_OK,
+                        color=_WS_DOT_OK,
+                        tag="asr_ws_pill_dot",
+                    )
+                dpg.add_text(
+                    "WS",
+                    tag="asr_ws_pill_text",
+                    pos=[self.s(18), (ph - self.s(14)) // 2],
+                    color=(20, 24, 32, 255),
+                )
+                if self.font_label_bold:
+                    dpg.bind_item_font("asr_ws_pill_text", self.font_label_bold)
+            dpg.bind_item_theme("asr_ws_pill_wrap", self.theme_asr_chrome_bar)
 
             icon_sz = self.s(14)
             b_min = dpg.add_image_button(

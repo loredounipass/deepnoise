@@ -10,7 +10,8 @@ state (``__init__``), the read-only properties and the event/state plumbing.
 
 import queue
 import threading
-from typing import Callable, List, Optional, Set
+import time
+from typing import Any, Callable, Dict, List, Optional, Set
 
 from ...config import AsrServiceConfig, DEFAULT_ASR_CONFIG
 from ...domain.languages import get_language
@@ -100,6 +101,10 @@ class TranscriptionService(
         self._segmenter: Optional[AudioSegmenter] = None
         self._stream_language: str = self._language
         self._shutting_down = False
+        # Monotonic deadline; while now < this, new recordings skip the
+        # WebSocket attempt (it proved unreachable recently) and start on the
+        # HTTP backup instead. Reset as soon as the WS link recovers.
+        self._ws_down_until = 0.0
 
 
     # RETURNS THE CURRENT RECORDING STATE.
@@ -114,6 +119,53 @@ class TranscriptionService(
     def mic_enabled(self) -> bool:
         with self._lock:
             return self._mic_enabled
+
+
+    # RETURNS THE NUMBER OF LIVE-STREAM CHUNKS ACCEPTED BUT NOT YET RELEASED
+    # (0 when not streaming). Lets the UI show an honest backlog readout.
+    @property
+    def stream_queue_depth(self) -> int:
+        with self._lock:
+            stream = self._stream
+        depth = getattr(stream, "queued_chunks", None)
+        try:
+            return int(depth) if depth is not None else 0
+        except (TypeError, ValueError):
+            return 0
+
+
+    # RETURNS THE EWMA ROUND-TRIP LATENCY OF STREAM REQUESTS IN SECONDS
+    # (0 when unknown). Used with the queue depth to estimate catch-up time.
+    @property
+    def stream_avg_request_s(self) -> float:
+        with self._lock:
+            stream = self._stream
+        latency = getattr(stream, "avg_request_latency_s", None)
+        try:
+            return float(latency) if latency is not None else 0.0
+        except (TypeError, ValueError):
+            return 0.0
+
+
+    # RETURNS THE ACTIVE STREAM TRANSPORT STATUS FOR THE UI BADGES:
+    # {"mode": "ws"|"http"|"none", "ws_healthy": bool}. Plain (non-failover)
+    # transports report their own mode; with no active stream the status is
+    # idle, and ws_healthy mirrors the WS health memory (green unless the
+    # backend recently proved WS-unreachable).
+    @property
+    def transport_status(self) -> Dict[str, Any]:
+        with self._lock:
+            stream = self._stream
+        getter = getattr(stream, "transport_status", None)
+        if callable(getter):
+            try:
+                status = getter()
+                if isinstance(status, dict):
+                    return status
+            except Exception:
+                pass
+        ws_ok = time.monotonic() >= getattr(self, "_ws_down_until", 0.0)
+        return {"mode": "none", "ws_healthy": ws_ok}
 
 
     # RETURNS THE ACTIVE TRANSCRIPTION LANGUAGE CODE.

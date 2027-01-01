@@ -29,12 +29,16 @@ from ..textutils.text_wrap import apply_wrapped_edit
 
 from ..asr_constants import (
     _asr_log,
+    _ASR_DOT_LIVE,
+    _ASR_DOT_STANDBY,
     _FOOTER_IDLE_TEXT,
     _STATUS_ERROR,
     _STATUS_NEUTRAL,
     _STATUS_RECORDING,
     _STATUS_READY,
     _STATUS_TRANSCRIBING,
+    _WS_DOT_DOWN,
+    _WS_DOT_OK,
 )
 
 
@@ -49,6 +53,8 @@ class AsrServiceMixin:
         self._asr_service.set_language(self._lang_source)
         self._switch_on = False
         self._asr_arming = False
+        self._asr_starting = False
+        self._asr_stopping = False
         self._asr_service.set_mic_enabled(False)
 
         self._transcript_raw_text = ""
@@ -72,6 +78,9 @@ class AsrServiceMixin:
         self._stream_reveal_target = 0
         self._stream_reveal_t = 0.0
         self._stream_reveal_cps = 90.0
+        self._last_queue_depth = 0
+        self._last_badge_sig = None
+        self._last_transport_mode = None
         _asr_log("controller initialized (toggle=off, language=en)")
 
 
@@ -107,16 +116,54 @@ class AsrServiceMixin:
 
 
     # STARTS OR STOPS A RECORDING SESSION. NEVER RECORDS AUTOMATICALLY.
+    # Both directions run on worker threads: starting stalls on the WS/HTTP
+    # connect (up to the 10 s connect timeout when the backend is
+    # unreachable) and batch stopping encodes the whole recording's WAV —
+    # either would freeze the render thread. The guards make repeat clicks
+    # no-ops until the in-flight direction finishes; the service's state
+    # events (RECORDING/TRANSCRIBING/IDLE) drive the UI when it catches up.
     def on_asr_mic_clicked(self, *args):
         service = self._asr_service
         state = service.state
         if state == RecordingState.RECORDING:
-            service.stop_recording()
+            if getattr(self, "_asr_stopping", False):
+                return
+            self._asr_stopping = True
+            self._set_footer_status("Stopping recording…", _STATUS_NEUTRAL)
+
+            def _stop_worker():
+                try:
+                    service.stop_recording()
+                except Exception:
+                    pass
+                finally:
+                    self._asr_stopping = False
+
+            threading.Thread(
+                target=_stop_worker, daemon=True, name="asr-rec-stop"
+            ).start()
         elif state in (RecordingState.IDLE, RecordingState.TRANSCRIBING):
             if not service.mic_enabled:
-                self._set_footer_status("Enable the microphone toggle first", _STATUS_ERROR)
+                self._set_footer_status(
+                    "Enable the microphone toggle first", _STATUS_ERROR
+                )
                 return
-            service.start_recording()
+            if getattr(self, "_asr_starting", False):
+                return
+            self._asr_starting = True
+            self._set_footer_status("Starting recording…", _STATUS_NEUTRAL)
+
+            def _start_worker():
+                try:
+                    service.start_recording()
+                except Exception:
+                    pass
+                finally:
+                    self._asr_starting = False
+
+            threading.Thread(
+                target=_start_worker, daemon=True, name="asr-rec-start"
+            ).start()
 
 
     # APPLIES PROGRAMMATIC/EXTERNAL TEXT CHANGES AND UPDATES WORD WRAPPING.
@@ -221,15 +268,116 @@ class AsrServiceMixin:
         self._poll_editor_mouse()
         self._drain_editor_input_queue()
         self._advance_stream_reveal()
+        self._sync_stream_backlog_footer()
+        self._sync_transport_badges()
         if getattr(self, "_pending_scroll_to_caret", False):
             self._pending_scroll_to_caret = False
             self._ensure_caret_visible()
         self._render_editor_caret_and_selection()
 
 
+    # SHOWS AN HONEST BACKLOG READOUT WHILE THE STREAM QUEUE BUILDS UP.
+    # While recording, a slow backend leaves chunks waiting for a worker;
+    # the footer then reports how many are queued and the estimated catch-up
+    # time, instead of silently showing stale transcript text as if live.
+    # Only engages at depth >= 2 so normal healthy streaming keeps its
+    # existing footer messages.
+    def _sync_stream_backlog_footer(self):
+        service = getattr(self, "_asr_service", None)
+        if service is None:
+            return
+        if service.state != RecordingState.RECORDING:
+            self._last_queue_depth = 0
+            return
+        try:
+            depth = int(getattr(service, "stream_queue_depth", 0) or 0)
+        except (TypeError, ValueError):
+            depth = 0
+        previous = getattr(self, "_last_queue_depth", 0)
+        self._last_queue_depth = depth
+        if depth < 2 or depth == previous:
+            return
+        workers = max(
+            1, int(getattr(getattr(service, "config", None), "stream_http_max_workers", 4))
+        )
+        try:
+            per_request = float(getattr(service, "stream_avg_request_s", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            per_request = 0.0
+        if per_request > 0:
+            eta_s = depth * per_request / workers
+            self._set_footer_status(
+                f"Recording… {depth} chunks in queue (~{eta_s:.0f}s to catch up)",
+                _STATUS_RECORDING,
+            )
+        else:
+            self._set_footer_status(
+                f"Recording… {depth} chunks in queue",
+                _STATUS_RECORDING,
+            )
+
+
+    # UPDATES THE TITLE-BAR BADGES (ASR + WS) FROM THE ACTIVE TRANSPORT.
+    # ASR dot: blue = standby (or HTTP fallback waiting for WS), green =
+    # live on WS. WS dot: green = link up, red = down. DearPyGui is only
+    # touched when the state signature actually changes. A one-shot footer
+    # notice announces transport transitions while recording.
+    def _sync_transport_badges(self):
+        # No DearPyGui context (unit tests, pre-render): never touch DPG.
+        if not getattr(self, "_dpg_context_ready", False):
+            return
+        service = getattr(self, "_asr_service", None)
+        if service is None:
+            return
+        if not dpg.does_item_exist("asr_ready_pill_dot"):
+            return
+        try:
+            status = service.transport_status
+        except Exception:
+            status = {"mode": "none", "ws_healthy": False}
+        mode = status.get("mode", "none")
+        ws_healthy = bool(status.get("ws_healthy", False))
+        recording = service.state == RecordingState.RECORDING
+        sig = (recording, mode, ws_healthy)
+        if sig == getattr(self, "_last_badge_sig", None):
+            return
+        self._last_badge_sig = sig
+
+        ws_dot = _WS_DOT_OK if ws_healthy else _WS_DOT_DOWN
+        if dpg.does_item_exist("asr_ws_pill_dot"):
+            dpg.configure_item("asr_ws_pill_dot", fill=ws_dot, color=ws_dot)
+
+        if recording and mode == "ws":
+            asr_color, asr_text = _ASR_DOT_LIVE, "ASR Live"
+        elif recording and mode == "http":
+            asr_color, asr_text = _ASR_DOT_STANDBY, "ASR HTTP"
+        else:
+            asr_color, asr_text = _ASR_DOT_STANDBY, "ASR Ready"
+        dpg.configure_item("asr_ready_pill_dot", fill=asr_color, color=asr_color)
+        if dpg.does_item_exist("asr_ready_text"):
+            dpg.configure_item("asr_ready_text", label=asr_text)
+
+        prev_mode = getattr(self, "_last_transport_mode", None)
+        self._last_transport_mode = mode
+        if prev_mode is not None and prev_mode != mode and recording:
+            if mode == "http":
+                self._set_footer_status(
+                    "WS connection lost — streaming via HTTP backup",
+                    _STATUS_TRANSCRIBING,
+                )
+            elif prev_mode == "http" and mode == "ws":
+                self._set_footer_status(
+                    "WS recovered — live streaming restored",
+                    _STATUS_READY,
+                )
+
+
     # HANDLES A STATE CHANGE EVENT FROM THE SERVICE.
     def _on_state_event(self, state):
         self._render_mic_state()
+        # Language selection locks while a session is active (recording or
+        # transcribing) and unlocks again once the service is idle.
+        self._render_language_buttons()
         if state == RecordingState.RECORDING:
             self._stream_had_utterance = False
             self._last_stream_elapsed_ms = 0
