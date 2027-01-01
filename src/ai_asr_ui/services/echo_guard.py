@@ -47,6 +47,7 @@ class EchoSuppressor:
     fraction of microphone energy that was identified as echo (diagnostic).
     """
 
+    # INITIALIZE THE SUPPRESSOR WITH SAMPLE RATE, LAG RANGE AND GATE THRESHOLDS.
     def __init__(
         self,
         sample_rate: int = 16_000,
@@ -60,23 +61,26 @@ class EchoSuppressor:
         self.lag_step = max(1, int(round(lag_step_s * self.rate)))
         self.correlation_threshold = float(correlation_threshold)
         self.energy_fraction = float(energy_fraction)
-        # Reference history long enough to align the newest block at max lag.
         self._ref_hist: "collections.deque[float]" = collections.deque(maxlen=self.max_lag + 4096)
         self._echo_ratio_ewma = 0.0
         self.last_lag_samples = 0
 
+
+    # RESET THE REFERENCE HISTORY AND DIAGNOSTIC STATE.
     def reset(self) -> None:
         self._ref_hist.clear()
         self._echo_ratio_ewma = 0.0
         self.last_lag_samples = 0
 
+
+    # SMOOTHED FRACTION (0..1) OF MIC ENERGY CURRENTLY IDENTIFIED AS ECHO.
     @property
     def echo_ratio(self) -> float:
-        """Smoothed fraction (0..1) of mic energy currently identified as echo."""
         return self._echo_ratio_ewma
 
+
+    # YIELD CANDIDATE LAGS THAT THE REFERENCE HISTORY CAN CURRENTLY ALIGN.
     def _lags(self, block_len: int):
-        """Candidate lags that the reference history can currently align."""
         need = self.max_lag + block_len
         available = len(self._ref_hist)
         lag = 0
@@ -84,14 +88,14 @@ class EchoSuppressor:
             yield lag
             lag += self.lag_step
 
+
+    # RETURNS THE ECHO-CANCELLED MIC BLOCK; UPDATES INTERNAL STATE.
     def process(self, mic: np.ndarray, ref: np.ndarray) -> np.ndarray:
-        """Returns the echo-cancelled ``mic`` block; updates internal state."""
         mic = np.asarray(mic, dtype=np.float32).ravel()
         ref = np.asarray(ref, dtype=np.float32).ravel()
         if mic.size == 0:
             return mic
         n = mic.size
-        # Track reference history (sample-aligned with the most recent block).
         if ref.size:
             self._ref_hist.extend(ref.tolist())
 
@@ -105,7 +109,6 @@ class EchoSuppressor:
         mic_energy = float(np.dot(mic_c, mic_c))
 
         for lag in self._lags(n):
-            # Reference samples that were `lag` samples before this block.
             if lag == 0:
                 ref_aligned = ref_arr[-n:]
             else:
@@ -125,7 +128,6 @@ class EchoSuppressor:
                 best_lag = lag
                 best_ref_aligned = ref_aligned
 
-        # Diagnostic: how much of the mic is explained by the best echo fit.
         explained = 0.0
         if best_ref_aligned is not None and mic_energy > _EPS:
             echo_sig = best_gain * (best_ref_aligned - best_ref_aligned.mean())
@@ -133,13 +135,10 @@ class EchoSuppressor:
             explained = min(1.0, echo_energy / mic_energy)
 
         self.last_lag_samples = best_lag
-        # Smooth the diagnostic for a stable readout.
         self._echo_ratio_ewma = 0.8 * self._echo_ratio_ewma + 0.2 * (
             explained if best_r >= self.correlation_threshold else 0.0
         )
 
-        # Conservative gate: only subtract when the reference clearly explains
-        # the microphone (high correlation AND a meaningful energy share).
         if (
             best_ref_aligned is not None
             and best_r >= self.correlation_threshold

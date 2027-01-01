@@ -33,6 +33,7 @@ class TranscriptionService(
 ):
     """State machine orchestrating capture -> transport -> transcript events."""
 
+    # INITIALIZE THE SERVICE WITH CLIENT, CONFIG, EVENT CALLBACK AND LOGGER.
     def __init__(
         self,
         asr_client: Optional[WhisperAsrClient] = None,
@@ -52,8 +53,6 @@ class TranscriptionService(
 
         self._log = _log
         self._client = asr_client or WhisperAsrClient(config=self.config)
-        # Adaptive backoff for the batch (non-streaming) upload path so a
-        # transient backend blip does not fail an entire recording.
         self._batch_backoff = BackoffPolicy(
             base_s=float(getattr(self.config, "retry_base_delay_s", 1.0)),
             cap_s=float(getattr(self.config, "retry_max_delay_s", 15.0)),
@@ -81,9 +80,6 @@ class TranscriptionService(
             self._log("capture: microphone only")
 
         self._lock = threading.RLock()
-        # Serializes capture transitions (start/stop/end/fatal-shutdown) so a
-        # new recording can never race an old capture being stopped/flushed
-        # (for example when the max-duration timer fires on another thread).
         self._capture_gate = threading.RLock()
         self._state = RecordingState.IDLE
         self._mic_enabled = True
@@ -94,45 +90,54 @@ class TranscriptionService(
         self._max_timer: Optional[threading.Timer] = None
         self._transcript_history: List[TranscriptResult] = []
 
-        # Active capture mode ("stream"/"batch") and sessions draining in background.
         self._active_mode: Optional[str] = None
         self._active_session: Optional[_StreamSession] = None
         self._sessions: Set[_StreamSession] = set()
         self._pending_batches = 0
 
-        # Legacy/diagnostic attributes kept for logs and test compatibility.
         self._stream = None
         self._stream_stop_event: Optional[threading.Event] = None
         self._segmenter: Optional[AudioSegmenter] = None
         self._stream_language: str = self._language
         self._shutting_down = False
 
+
+    # RETURNS THE CURRENT RECORDING STATE.
     @property
     def state(self) -> RecordingState:
         with self._lock:
             return self._state
 
+
+    # RETURNS TRUE WHEN THE MICROPHONE IS ENABLED.
     @property
     def mic_enabled(self) -> bool:
         with self._lock:
             return self._mic_enabled
 
+
+    # RETURNS THE ACTIVE TRANSCRIPTION LANGUAGE CODE.
     @property
     def active_language(self) -> str:
         with self._lock:
             return self._language
 
+
+    # RETURNS A COPY OF THE TRANSCRIPT RESULT HISTORY.
     @property
     def history(self) -> List[TranscriptResult]:
         with self._lock:
             return list(self._transcript_history)
 
+
+    # RETURNS THE NUMBER OF STREAMING SESSIONS STILL DRAINING / ACTIVE.
     @property
     def pending_sessions(self) -> int:
-        """Number of streaming sessions still draining / active."""
         with self._lock:
             return len(self._sessions) + self._pending_batches
 
+
+    # DERIVES THE RECORDING STATE FROM ACTIVE MODES AND SESSIONS.
     def _derive_state_locked(self) -> RecordingState:
         if self._active_mode is not None:
             return RecordingState.RECORDING
@@ -140,13 +145,9 @@ class TranscriptionService(
             return RecordingState.TRANSCRIBING
         return RecordingState.IDLE
 
-    def _publish_state_locked(self) -> RecordingState:
-        """Updates and emits the state atomically under ``self._lock``.
 
-        Emitting under the lock guarantees that state events are queued in the
-        same order as the transitions, even when a background session finishes
-        while another recording is starting or stopping.
-        """
+    # UPDATES AND EMITS THE STATE ATOMICALLY UNDER THE LOCK.
+    def _publish_state_locked(self) -> RecordingState:
         new_state = self._derive_state_locked()
         if new_state != self._state:
             self._state = new_state
@@ -154,18 +155,23 @@ class TranscriptionService(
                 self._emit(EVENT_STATE, new_state)
         return self._state
 
+
+    # RETURNS TRUE WHEN THE SERVICE IS SHUTTING DOWN.
     def _is_shutting_down(self) -> bool:
         with self._lock:
             return self._shutting_down
 
+
+    # RESETS THE STATE TO IDLE AND EMITS THE TRANSITION.
     def _reset_to_idle(self):
         with self._lock:
             self._state = RecordingState.IDLE
             if not self._shutting_down:
                 self._emit(EVENT_STATE, RecordingState.IDLE)
 
+
+    # RELEASES CAPTURE + STREAMING RESOURCES. SAFE TO CALL MULTIPLE TIMES.
     def shutdown(self):
-        """Releases capture + streaming resources. Safe to call multiple times."""
         with self._capture_gate:
             with self._lock:
                 self._shutting_down = True
@@ -196,8 +202,8 @@ class TranscriptionService(
             except Exception:
                 pass
 
-    # --- event plumbing ----------------------------------------------------
 
+    # PUTS AN EVENT ON THE QUEUE AND NOTIFIES THE OPTIONAL CALLBACK.
     def _emit(self, kind: str, payload: object):
         self._events.put((kind, payload))
         if self._on_event is not None:
@@ -206,8 +212,9 @@ class TranscriptionService(
             except Exception:
                 pass
 
+
+    # POPS UP TO LIMIT PENDING EVENTS (FOR UI-THREAD POLLING).
     def drain_events(self, limit: int = 32) -> List[Event]:
-        """Pops up to ``limit`` pending events (for UI-thread polling)."""
         drained: List[Event] = []
         for _ in range(limit):
             try:

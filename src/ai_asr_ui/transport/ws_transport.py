@@ -16,21 +16,17 @@ from typing import Any
 
 import websocket  # websocket-client
 
-# Sentinel queued to request an ordered {"type": "stop"} after pending chunks.
 _STOP = object()
 
 
 class _StreamTransportMixin:
     """Sender / receiver thread methods (mixed into AsrStreamClient)."""
 
+    # SENDS DATA OVER THE WEBSOCKET WITH THE CORRECT OPCODE (BINARY VS TEXT).
     def _safe_send(self, ws, data: Any) -> bool:
         if ws is None:
             return False
         try:
-            # websocket-client defaults to the TEXT opcode regardless of payload
-            # type, so binary PCM MUST be sent with OPCODE_BINARY explicitly -
-            # otherwise the server tries to UTF-8-decode the audio and drops the
-            # connection. Text control frames ({"type":"stop"}) use the default.
             if isinstance(data, (bytes, bytearray)):
                 ws.send(data, opcode=websocket.ABNF.OPCODE_BINARY)
             else:
@@ -39,18 +35,10 @@ class _StreamTransportMixin:
         except Exception:
             return False
 
-    def _sender_loop(self, generation: int, ws, send_queue) -> None:
-        """Sends queued chunks; reconnects with backoff when the link drops.
 
-        Resume guarantee: chunks are removed from the queue only to be sent;
-        a chunk whose send FAILS is kept (``current``) and retried on the new
-        connection, and chunks still in the queue are untouched, so no spoken
-        audio is ever dropped. Audio already sent successfully is never
-        re-sent; only the single failed chunk may reach the backend twice if
-        the socket broke after the server received it (documented trade-off:
-        one duplicate transcription beats losing the utterance).
-        """
-        current = None  # dequeued, not yet confirmed
+    # SENDS QUEUED CHUNKS; RECONNECTS WITH BACKOFF WHEN THE LINK DROPS.
+    def _sender_loop(self, generation: int, ws, send_queue) -> None:
+        current = None
         try:
             while True:
                 with self._lock:
@@ -58,8 +46,6 @@ class _StreamTransportMixin:
                         return
                     stop_requested = self._stop_requested
                 if current is None and self._link_lost.is_set():
-                    # The receiver flagged a mid-stream drop: reconnect first,
-                    # then keep serving the same (intact) send queue.
                     self._link_lost.clear()
                     ws = self._reconnect(generation, ws)
                     if ws is None:
@@ -72,8 +58,6 @@ class _StreamTransportMixin:
                         if stop_requested and send_queue.empty():
                             if self._send_stop(ws):
                                 return
-                            # Stop delivery failed: keep it and reconnect so it
-                            # can be retried on a fresh connection.
                             current = _STOP
                             self._link_lost.clear()
                             ws = self._reconnect(generation, ws)
@@ -82,8 +66,6 @@ class _StreamTransportMixin:
                             continue
                         continue
                 if self._link_lost.is_set():
-                    # Link died while this chunk was in hand: reconnect, then
-                    # retry the SAME chunk (it was never confirmed sent).
                     self._link_lost.clear()
                     ws = self._reconnect(generation, ws)
                     if ws is None:
@@ -97,7 +79,6 @@ class _StreamTransportMixin:
                         return
                     continue
                 if not self._safe_send(ws, current):
-                    # Send failed: keep the chunk for the reconnect retry.
                     self._link_lost.clear()
                     ws = self._reconnect(generation, ws)
                     if ws is None:
@@ -105,10 +86,6 @@ class _StreamTransportMixin:
                     continue
                 current = None
         finally:
-            # Safety net: an unexpected sender exit while the session still
-            # looks alive must not hang wait_for_done forever (the reconnect
-            # path only returns None when the session was closed/superseded,
-            # which the guards below exclude).
             with self._lock:
                 if (
                     generation == self._generation
@@ -122,23 +99,18 @@ class _StreamTransportMixin:
                     self._running = False
                     self._done_seen.set()
 
+
+    # SENDS THE ORDERED {"TYPE": "STOP"} MARKER; RECORDS SUCCESS.
     def _send_stop(self, ws) -> bool:
-        """Sends the ordered {"type": "stop"} marker; records success."""
         if self._safe_send(ws, json.dumps({"type": "stop"})):
             with self._lock:
                 self._stop_sent = True
             return True
         return False
 
-    def _reconnect(self, generation: int, ws):
-        """Re-establishes the stream WebSocket with adaptive backoff.
 
-        Returns the new socket, or None when the session was closed or
-        superseded (generation changed) - the caller must then exit. The send
-        queue is deliberately NOT replaced: queued chunks survive the reconnect.
-        A fresh receiver thread is started for the new socket under the same
-        generation; the old receiver already exited on the dropped socket.
-        """
+    # RE-ESTABLISHES THE STREAM WEBSOCKET WITH ADAPTIVE BACKOFF.
+    def _reconnect(self, generation: int, ws):
         if ws is not None:
             try:
                 ws.close()
@@ -163,16 +135,12 @@ class _StreamTransportMixin:
                     suppress_origin=True,
                 )
                 try:
-                    # Short socket timeout lets the receiver observe close
-                    # promptly (same as the initial connect).
                     new_ws.settimeout(0.5)
                 except Exception:
                     pass
             except Exception:
                 self._reconnect_policy.record_failure()
                 attempt += 1
-                # Cancellable sleep: a close()/generation change interrupts the
-                # backoff wait promptly instead of blocking thread joins.
                 deadline = time.monotonic() + self._reconnect_policy.next_delay(attempt)
                 while time.monotonic() < deadline:
                     with self._lock:
@@ -200,36 +168,22 @@ class _StreamTransportMixin:
             receiver.start()
             return new_ws
 
+
+    # RECORDS A MID-STREAM CONNECTION DROP OBSERVED BY THE RECEIVER.
     def _flag_link_lost(self, generation: int, ws) -> bool:
-        """Records a mid-stream connection drop observed by the receiver.
-
-        Returns True when the session should SURVIVE for the sender to
-        reconnect (mid-stream), False when it should wind down (the stop marker
-        was already delivered - a new connection could not recover the pending
-        ``done`` - or the generation is stale). The decision is returned to the
-        calling receiver, which stores it in a thread-local flag so a stale
-        receiver can never tear down a newer connection in its ``finally``.
-
-        The socket identity check suppresses STALE drops: a receiver whose
-        socket was already replaced by a reconnect must not re-trigger one
-        (otherwise a late flag from the old socket would force a needless
-        second reconnect of the healthy new socket).
-        """
         with self._lock:
             if generation != self._generation:
-                return True  # stale thread: touch no state; it exits anyway
+                return True
             if self._stop_sent:
                 return False
             if ws is not None and self._ws is not ws:
-                return True  # superseded socket: the sender owns the new one
+                return True
             self._link_lost.set()
             return True
 
+
+    # RECEIVER LOOP: READS MESSAGES, EMITS EVENTS, HANDLES DONE/ERROR.
     def _receiver_loop(self, generation: int, ws) -> None:
-        # Thread-local decision: True when this receiver's drop left the
-        # session alive for the sender to reconnect (then the finally block
-        # must NOT tear the session down - even if the sender already
-        # reconnected and cleared _link_lost by the time we get here).
         reconnect_pending = False
         try:
             while True:
@@ -239,17 +193,15 @@ class _StreamTransportMixin:
                 try:
                     message = ws.recv()
                 except websocket.WebSocketTimeoutException:
-                    continue  # periodic wake-up to re-check _running
+                    continue
                 except Exception:
                     reconnect_pending = self._flag_link_lost(generation, ws)
                     break
                 if message is None:
-                    # Connection closed by peer (e.g. the ~40s WS keepalive):
-                    # mid-stream this is a drop the sender must reconnect for.
                     reconnect_pending = self._flag_link_lost(generation, ws)
                     break
                 if isinstance(message, bytes):
-                    continue  # the server only sends text events
+                    continue
                 try:
                     event = json.loads(message)
                 except (json.JSONDecodeError, ValueError):
@@ -268,17 +220,9 @@ class _StreamTransportMixin:
                         self._done_seen.set()
                         return
                     elif etype == "error":
-                        # Record the protocol error code (e.g. "overloaded",
-                        # "transcription_failed"). "transcription_failed" does
-                        # NOT close the session, so we keep reading; other codes
-                        # may be followed by a server-initiated close.
                         self.last_error_code = event.get("code")
                         self.last_error_message = event.get("message")
         finally:
-            # Guarantee waiters never hang if the connection drops: stop the
-            # session and release waiters. clean_finish stays False in that
-            # case. Never touch a newer generation's state after a reconnect,
-            # and never tear down a session the sender is reconnecting for.
             with self._lock:
                 if generation == self._generation and not reconnect_pending:
                     self._running = False

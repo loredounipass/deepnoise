@@ -81,6 +81,7 @@ _ENUM_WINDOWS_PROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.L
 class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
     """Standalone resizable and movable silver Liquid Glass AI ASR UI window."""
 
+    # INITIALIZES THE WINDOW STATE, DPI SCALE AND RESIZE-SMOOTHING TRACKING.
     def __init__(self):
         try:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("deepnoise.ai.asr.1")
@@ -97,20 +98,18 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
         self._last_vp_size = (0, 0)
         self._min_w = self.s(520)
         self._min_h = self.s(380)
-        # Resize-smoothing state: while the viewport size is changing (an active
-        # drag), only the cheap container reflow runs each frame so the window
-        # grows without lag; the expensive text re-wrap / control re-render is
-        # deferred until the drag has been stable for a moment.
         self._vp_last_change_t = 0.0
         self._vp_finalize_pending = True
         self._vp_settle_s = 0.15
 
+
+    # SCALES A BASE PIXEL MEASUREMENT BY ACTIVE MONITOR DPI.
     def s(self, val: float) -> int:
-        """Scales a base pixel measurement by active monitor DPI."""
         return max(1, int(round(val * self.dpi_scale)))
 
+
+    # RETURNS ACTIVE MONITOR WORK AREA (X, Y, W, H).
     def _get_work_area(self):
-        """Returns active monitor work area (x, y, w, h)."""
         try:
             cursor_pos = wintypes.POINT()
             user32.GetCursorPos(ctypes.byref(cursor_pos))
@@ -128,8 +127,9 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
             pass
         return (0, 0, 1920, 1080)
 
+
+    # COMPUTES CLAMPED INITIAL VIEWPORT SIZE AND CENTERED SCREEN COORDINATES.
     def _compute_viewport_geometry(self):
-        """Computes clamped initial viewport size and centered screen coordinates."""
         wx, wy, ww, wh = self._get_work_area()
         margin = self.s(32)
         desired_w = self.s(720)
@@ -140,8 +140,9 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
         y_pos = wy + max(0, (wh - vp_h) // 2)
         return vp_w, vp_h, x_pos, y_pos
 
+
+    # MINIMIZES THE AI ASR WINDOW TO THE TASKBAR.
     def minimize_window(self, sender=None, app_data=None):
-        """Minimizes the AI ASR window to the taskbar."""
         if self._hwnd and sys.platform == "win32":
             user32.ShowWindow(self._hwnd, SW_MINIMIZE)
         else:
@@ -150,8 +151,9 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
             except Exception:
                 pass
 
+
+    # TOGGLES BETWEEN MAXIMIZED (WORK-AREA) AND RESTORED WINDOW SIZES.
     def toggle_maximize_window(self, sender=None, app_data=None):
-        """Toggles between maximized (work-area) and restored window sizes."""
         if not self._hwnd or sys.platform != "win32":
             return
         if user32.IsZoomed(self._hwnd):
@@ -159,12 +161,14 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
         else:
             user32.ShowWindow(self._hwnd, SW_MAXIMIZE)
 
+
+    # CLOSES ONLY THE AI ASR WINDOW CLEANLY.
     def close_window(self, sender=None, app_data=None):
-        """Closes only the AI ASR window cleanly."""
         dpg.stop_dearpygui()
 
+
+    # TOGGLES VISIBILITY OF THE LEFT FROSTED HISTORY DRAWER.
     def toggle_history(self, sender=None, app_data=None):
-        """Toggles visibility of the left frosted History drawer."""
         if getattr(self, "_history_open", False):
             self.close_history()
         else:
@@ -174,16 +178,18 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
             if dpg.does_item_exist("asr_history_panel"):
                 dpg.show_item("asr_history_panel")
 
+
+    # HIDES THE HISTORY DRAWER AND ITS FROSTED BACKDROP.
     def close_history(self, sender=None, app_data=None):
-        """Hides the History drawer and its frosted backdrop."""
         self._history_open = False
         if dpg.does_item_exist("asr_history_panel"):
             dpg.hide_item("asr_history_panel")
         if dpg.does_item_exist("asr_history_backdrop"):
             dpg.hide_item("asr_history_backdrop")
 
+
+    # FINDS THE VISIBLE WIN32 HWND BELONGING TO THIS PROCESS.
     def _find_own_hwnd(self) -> Optional[int]:
-        """Finds the visible Win32 HWND belonging to this process."""
         hwnd = user32.FindWindowW(None, WINDOW_TITLE)
         if hwnd:
             return hwnd
@@ -202,8 +208,9 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
         user32.EnumWindows(cb, 0)
         return found[0] if found else None
 
+
+    # CONFIGURES WIN32 DWM STYLING AND HOOKS WNDPROC ON THE UI THREAD FOR DRAG & RESIZE.
     def _setup_win32_resize_and_chrome(self, vp_w: int, vp_h: int):
-        """Configures Win32 DWM styling and hooks WNDPROC on the UI thread for drag & resize."""
         if sys.platform != "win32":
             return
         hwnd = self._find_own_hwnd()
@@ -260,7 +267,6 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
                     lx = x - rect.left
                     ly = y - rect.top
 
-                    # 1. Outer resize edges/corners when not maximized
                     if not user32.IsZoomed(h):
                         b = self.s(8)
                         left = lx < b
@@ -284,7 +290,6 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
                         if bottom:
                             return HTBOTTOM
 
-                    # 2. Title bar drag area (everywhere left of History + - □ × buttons)
                     if not getattr(self, "_history_open", False):
                         m = getattr(self, "_metrics", None)
                         if m:
@@ -317,8 +322,9 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
         self._wndproc_cb = WNDPROC(_wndproc)
         self._old_wndproc = user32.SetWindowLongPtrW(hwnd, GWLP_WNDPROC, self._wndproc_cb)
 
+
+    # CONSTRUCTS THE AI ASR UI WINDOW AND ENTERS ITS DEARPYGUI RENDER LOOP.
     def build_and_run(self):
-        """Constructs the AI ASR UI window and enters its DearPyGui render loop."""
         vp_w, vp_h, x_pos, y_pos = self._compute_viewport_geometry()
         metrics = self._compute_layout_metrics(vp_w, vp_h)
 
@@ -361,9 +367,6 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
             cur_h = dpg.get_viewport_client_height()
             now = time.monotonic()
             if (cur_w, cur_h) != self._last_vp_size and cur_w >= self._min_w // 2 and cur_h >= self._min_h // 2:
-                # Active resize drag: reflow the containers cheaply every frame
-                # so the window grows smoothly, and defer the expensive pass
-                # (text re-wrap / control re-render) until the drag settles.
                 self._vp_last_change_t = now
                 self._vp_finalize_pending = True
                 self._relayout(cur_w, cur_h, finalize=False)
@@ -373,8 +376,6 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
                 self._vp_finalize_pending
                 and (now - self._vp_last_change_t) >= self._vp_settle_s
             ):
-                # Resize settled: run the full relayout once so text wrapping
-                # and alignment snap back to the final geometry.
                 self._vp_finalize_pending = False
                 self._relayout(cur_w, cur_h, finalize=True)
             self._asr_poll()
@@ -385,7 +386,7 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
         dpg.destroy_context()
 
 
+# INITIALIZES AND LAUNCHES THE STANDALONE AI ASR UI WINDOW.
 def launch_ai_asr_window():
-    """Initializes and launches the standalone AI ASR UI window."""
     win = AIAsrUIWindow()
     win.build_and_run()

@@ -21,13 +21,14 @@ from .session import _StreamSession
 class _RecordingControlMixin:
     """Language / mic / start / stop methods (mixed into TranscriptionService)."""
 
+    # SETS THE TRANSCRIPTION LANGUAGE USED FOR THE NEXT REQUEST.
     def set_language(self, code: str):
-        """Sets the transcription language used for the next request."""
         with self._lock:
             self._language = get_language(code).code
 
+
+    # ARMS/DISARMS THE MICROPHONE. DISARMING WHILE RECORDING STOPS IT.
     def set_mic_enabled(self, enabled: bool):
-        """Arms/disarms the microphone. Disarming while recording stops it."""
         enabled = bool(enabled)
         if enabled:
             try:
@@ -52,18 +53,22 @@ class _RecordingControlMixin:
             self.stop_recording()
         self._capture.disarm()
 
+
+    # FLIPS THE MICROPHONE ARMING STATE AND RETURNS THE ACTUAL NEW VALUE.
     def toggle_mic_enabled(self) -> bool:
-        """Flips the microphone arming state and returns the actual new value."""
         with self._lock:
             new_value = not self._mic_enabled
         self.set_mic_enabled(new_value)
         return self.mic_enabled
 
+
+    # BEGINS CAPTURING AUDIO. ALLOWED FROM IDLE AND WHILE OLD CHUNKS DRAIN.
     def start_recording(self):
-        """Begins capturing audio. Allowed from IDLE and while old chunks drain."""
         with self._capture_gate:
             self._start_recording()
 
+
+    # INTERNAL: ACTUALLY STARTS CAPTURE AFTER ACQUIRING THE CAPTURE GATE.
     def _start_recording(self):
         with self._lock:
             if self._shutting_down:
@@ -75,9 +80,6 @@ class _RecordingControlMixin:
                 return
             else:
                 disabled = False
-                # Reserve the active slot immediately so a background session
-                # completing during device/stream setup cannot flip the state
-                # back to IDLE underneath us.
                 self._active_mode = "starting"
                 language = self._language
                 self._publish_state_locked()
@@ -95,7 +97,7 @@ class _RecordingControlMixin:
         if not armed:
             try:
                 self._capture.check_access()
-            except Exception as err:  # CaptureError or unexpected device error
+            except Exception as err:
                 self._restore_state_after_failure()
                 self._emit(
                     EVENT_ERROR,
@@ -216,12 +218,16 @@ class _RecordingControlMixin:
 
         self._arm_max_timer()
 
+
+    # RESTORES STATE TO IDLE AFTER A FAILED START ATTEMPT.
     def _restore_state_after_failure(self):
         with self._lock:
             self._active_mode = None
             self._active_session = None
             self._publish_state_locked()
 
+
+    # ARMS THE MAX-DURATION TIMER THAT AUTO-STOPS RECORDING.
     def _arm_max_timer(self):
         with self._lock:
             if self._max_timer is not None:
@@ -234,8 +240,9 @@ class _RecordingControlMixin:
             self._max_timer = timer
             timer.start()
 
+
+    # ATTEMPTS TO OPEN A STREAMING SESSION; RETURNS NONE WHEN UNAVAILABLE.
     def _try_open_stream(self, language: str) -> Optional[object]:
-        """Attempts to open a streaming session; returns None when unavailable."""
         if not self.config.stream_enabled:
             return None
         transport = (
@@ -279,19 +286,20 @@ class _RecordingControlMixin:
             )
             return None
 
+
+    # STOPS RECORDING WHEN THE MAX-DURATION TIMER FIRES.
     def _on_max_duration(self):
         if self.state == RecordingState.RECORDING:
             self.stop_recording()
 
-    def stop_recording(self):
-        """Stops capture; streaming chunks finish in the background.
 
-        A new recording can be started immediately afterwards even while older
-        chunks are still transcribing; their transcripts keep streaming in.
-        """
+    # STOPS CAPTURE; STREAMING CHUNKS FINISH IN THE BACKGROUND.
+    def stop_recording(self):
         with self._capture_gate:
             self._stop_recording()
 
+
+    # INTERNAL: ACTUALLY STOPS CAPTURE AFTER ACQUIRING THE CAPTURE GATE.
     def _stop_recording(self):
         with self._lock:
             if (
@@ -328,8 +336,6 @@ class _RecordingControlMixin:
                 self._log(f"request_stop failed: {err}")
             return
 
-        # Batch mode: capture synchronously here so a new recording cannot
-        # race the worker over the shared capture buffers.
         try:
             chunk = self._capture.stop()
         except Exception as err:

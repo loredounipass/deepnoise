@@ -14,9 +14,9 @@ from typing import Optional
 class RecordingState(Enum):
     """States of the microphone capture / transcription state machine."""
 
-    IDLE = "idle"                  # ready, not recording
-    RECORDING = "recording"        # actively capturing microphone audio
-    TRANSCRIBING = "transcribing"  # uploading audio and awaiting Whisper
+    IDLE = "idle"
+    RECORDING = "recording"
+    TRANSCRIBING = "transcribing"
 
 
 class AsrError(Exception):
@@ -30,6 +30,7 @@ class AsrUnavailableError(AsrError):
 class AsrRejectedError(AsrError):
     """The Whisper service rejected the request (typically a 4xx response)."""
 
+    # INITIALIZE THE ERROR WITH AN OPTIONAL HTTP STATUS CODE.
     def __init__(self, message: str, status_code: Optional[int] = None):
         super().__init__(message)
         self.status_code = status_code
@@ -47,6 +48,7 @@ class RecordingChunk:
     sample_rate_hz: int
     duration_seconds: float
 
+    # RETURNS TRUE WHEN THE CHUNK HAS NO AUDIO DATA.
     @property
     def is_empty(self) -> bool:
         return not self.data
@@ -57,6 +59,6 @@ class TranscriptResult:
     """A successful transcription outcome."""
 
     text: str
-    language: str        # language code used for the request
-    elapsed_ms: int      # server round-trip latency in milliseconds
-    audio_seconds: float  # duration of the submitted audio
+    language: str
+    elapsed_ms: int
+    audio_seconds: float

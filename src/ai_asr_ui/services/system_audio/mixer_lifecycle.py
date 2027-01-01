@@ -19,8 +19,8 @@ from .constants import MIXER_RATE
 class _LifecycleMixin:
     """Lifecycle methods (mixed into MixedAudioCapture)."""
 
+    # OPENS MIC (+ LOOPBACK) AND THE MIXER THREAD IF NOT ALREADY RUNNING.
     def _ensure_started(self):
-        """Opens mic (+ loopback) and the mixer thread if not already running."""
         with self._lifecycle_lock:
             with self._lock:
                 if (
@@ -31,8 +31,6 @@ class _LifecycleMixin:
                     return
                 old_stop = self._mixer_stop
                 old_thread = self._mixer_thread
-                # Detach the old mixer handles before joining so a still-alive
-                # thread can never make the re-check below reuse stale state.
                 self._mixer_stop = None
                 self._mixer_thread = None
                 self._mic_rs = None
@@ -66,8 +64,6 @@ class _LifecycleMixin:
                         self._open_loopback()
                     self._mic_fifo.clear()
                     if self._loopback is not None:
-                        # Start mic and loopback timelines together so the
-                        # first mixed ticks are temporally aligned.
                         self._loopback.fifo.clear()
                     self._ambient_window.clear()
                     self._ambient_rms = 0.0
@@ -88,10 +84,11 @@ class _LifecycleMixin:
                     self._mixer_stop = None
                     start_error = err
             if start_error is not None:
-                # Never leak a partially opened stream if setup failed.
                 self._close_streams()
                 raise start_error
 
+
+    # STOPS THE MIXER THREAD AND CLEARS BUFFERED STATE.
     def _stop_mixer(self):
         with self._lock:
             self._warm = False
@@ -113,17 +110,21 @@ class _LifecycleMixin:
                 thread.join(timeout=1.5)
         self._mic_fifo.clear()
 
-    # -- capture lifecycle (MicrophoneCapture-compatible) -------------------
 
+    # ARMS THE CAPTURE (OPENS MIC + LOOPBACK + MIXER THREAD).
     def arm(self):
         with self._lifecycle_lock:
             self._ensure_started()
 
+
+    # DISARMS THE CAPTURE (STOPS MIXER AND CLOSES STREAMS).
     def disarm(self):
         with self._lifecycle_lock:
             self._stop_mixer()
             self._close_streams()
 
+
+    # BEGINS BUFFERING AUDIO, REUSING THE WARM STREAM WHEN ARMED.
     def start(self):
         with self._lifecycle_lock:
             self._ensure_started()
@@ -136,6 +137,8 @@ class _LifecycleMixin:
                 self._streaming = False
                 self._segmenter = None
 
+
+    # STARTS STREAMING CAPTURE, REUSING THE WARM STREAM WHEN ARMED.
     def start_streaming(self, segmenter):
         with self._lifecycle_lock:
             self._ensure_started()
@@ -151,6 +154,8 @@ class _LifecycleMixin:
                 self._streaming = True
                 self._recording = True
 
+
+    # STOPS CAPTURE AND RETURNS THE RECORDED AUDIO AS A WAV CHUNK.
     def stop(self) -> RecordingChunk:
         with self._lifecycle_lock:
             with self._lock:
@@ -177,6 +182,8 @@ class _LifecycleMixin:
                 duration_seconds=duration,
             )
 
+
+    # STOPS STREAMING CAPTURE, FLUSHING THE SEGMENTER'S BUFFERED TAIL.
     def stop_streaming(self) -> int:
         with self._lifecycle_lock:
             with self._lock:
@@ -199,10 +206,14 @@ class _LifecycleMixin:
                     pass
             return emitted
 
+
+    # DISCARDS ANY BUFFERED AUDIO AND CLOSES ALL STREAMS (ABORT).
     def cancel(self):
         with self._lifecycle_lock:
             self._stop_mixer()
             self._close_streams()
 
+
+    # ALIAS FOR CANCEL FOR SYMMETRY WITH OTHER RESOURCES.
     def close(self):
         self.cancel()

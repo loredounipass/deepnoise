@@ -21,8 +21,8 @@ from .session import _StreamSession
 class _StreamSessionMixin:
     """Streaming-session methods (mixed into TranscriptionService)."""
 
+    # TRANSLATES ONE BACKEND STREAM EVENT INTO A SERVICE EVENT.
     def _handle_stream_event(self, event: dict, session: Optional[_StreamSession] = None):
-        """Translates one backend stream event into a service event."""
         with self._lock:
             if self._shutting_down:
                 return
@@ -66,8 +66,9 @@ class _StreamSessionMixin:
                     EVENT_ERROR, f"{message} ({code})" if code else message
                 )
 
+
+    # DRAINS ALL CURRENTLY QUEUED STREAM EVENTS (BOUNDED PER LOOP).
     def _drain_stream_events(self, stream, session: Optional[_StreamSession]) -> None:
-        """Drains all currently queued stream events (bounded per loop)."""
         for _ in range(64):
             events = stream.poll_events(limit=256)
             if not events:
@@ -75,6 +76,8 @@ class _StreamSessionMixin:
             for event in events:
                 self._handle_stream_event(event, session)
 
+
+    # RETURNS TRUE WHEN A STOPPED SESSION HAS EXCEEDED ITS FINALIZE TIMEOUT.
     def _session_timed_out(self, stream, session: _StreamSession) -> bool:
         if session.stop_requested_at is None:
             return False
@@ -83,8 +86,9 @@ class _StreamSessionMixin:
         timeout = float(self.config.stream_finalize_timeout_s)
         return (time.monotonic() - session.stop_requested_at) >= timeout
 
+
+    # PUMPS STREAM EVENTS INTO SERVICE EVENTS, THEN FINALIZES THE SESSION.
     def _stream_session(self, stream, stop_event: threading.Event, session=None):
-        """Pumps stream events into service events, then finalizes the session."""
         seg = session.segmenter if session is not None else self._segmenter
         last_diag = time.monotonic()
         try:
@@ -114,8 +118,6 @@ class _StreamSessionMixin:
                 time.sleep(0.05)
 
             if session is None and stop_event.is_set() and not stream.finished:
-                # Legacy direct-call compatibility (also used by tests): wait for
-                # chunks already requested to stop to finish before finalizing.
                 deadline = time.monotonic() + float(
                     self.config.stream_finalize_timeout_s
                 )
@@ -136,6 +138,8 @@ class _StreamSessionMixin:
             else:
                 self._complete_stream_session(session, stream)
 
+
+    # COMPLETES A STREAM SESSION: LOGS, FLUSHES CAPTURE, EMITS FINAL EVENTS.
     def _complete_stream_session(self, session: _StreamSession, stream) -> None:
         status = stream.finish_status()
         segments_got = stream.segments_received
@@ -147,8 +151,6 @@ class _StreamSessionMixin:
             f"discarded={getattr(seg, 'chunks_discarded', -1)} "
             f"segments={segments_got} dropped={stream.dropped_chunks}"
         )
-        # Serialize capture shutdown with start/stop so a new recording can
-        # never grab the shared capture while the old one is being flushed.
         with self._capture_gate:
             with self._lock:
                 was_active = self._active_session is session
@@ -158,22 +160,15 @@ class _StreamSessionMixin:
                     self._active_mode = None
                     timer = self._max_timer
                     self._max_timer = None
-                    # Publish immediately (session is still in _sessions, so
-                    # state becomes TRANSCRIBING) so a start request racing
-                    # the teardown below sees a consistent non-recording state.
                     self._publish_state_locked()
             if timer is not None:
                 timer.cancel()
             if was_active:
-                # Stream ended while still recording (fatal transport error).
-                # Never disarm the warm capture here: the mic must stay ready
-                # for the next recording.
                 try:
                     if self._capture.is_streaming:
                         self._capture.stop_streaming()
                 except Exception as err:
                     self._log(f"capture stop after stream end failed: {err}")
-        # Drain any events emitted during capture flush/fatal shutdown.
         try:
             self._drain_stream_events(stream, session)
         except Exception:
@@ -205,8 +200,9 @@ class _StreamSessionMixin:
                     "Whisper did not detect speech in this recording.",
                 )
 
+
+    # FINALIZES A STREAM PASSED DIRECTLY TO _STREAM_SESSION (TEST PATH).
     def _finish_legacy_stream_session(self, stream) -> None:
-        """Finalizes a stream passed directly to _stream_session (test path)."""
         seg = self._segmenter
         emitted_total = getattr(seg, "chunks_emitted", -1) if seg is not None else -1
         discarded_total = getattr(seg, "chunks_discarded", -1) if seg is not None else -1
@@ -240,8 +236,6 @@ class _StreamSessionMixin:
             self._state = RecordingState.IDLE
             if self._shutting_down:
                 return
-            # Reset to IDLE BEFORE emitting any final error/notice so that
-            # EVENT_STATE(IDLE) does not immediately overwrite the footer error.
             self._emit(EVENT_STATE, RecordingState.IDLE)
             if status != "done":
                 self._emit(

@@ -31,14 +31,15 @@ from ..textutils.text_wrap import (
 class _EditorInputMixin:
     """Keyboard / mouse input methods (mixed into AsrEditorMixin)."""
 
+    # PROCESSES A TYPED CHARACTER INSIDE THE WRAPPED TRANSCRIPT EDITOR.
     def handle_editor_char(self, ch: str):
-        """Processes a typed character inside the wrapped transcript editor."""
         if not ch or ord(ch) < 32 or ord(ch) == 127:
             return
         self._insert_text_at_caret(ch)
 
+
+    # PROCESSES EDITING, NAVIGATION, AND CLIPBOARD KEYS IN THE EDITOR.
     def handle_editor_key(self, vk: int, shift: bool, ctrl: bool):
-        """Processes editing, navigation, and clipboard keys in the editor."""
         raw = self._transcript_raw_text
         lo, hi = self._selection_range()
         has_sel = lo != hi
@@ -114,6 +115,8 @@ class _EditorInputMixin:
                 target_w = bounds[li][1]
                 self._move_caret(self._transcript_wrap_map[target_w], extend=shift)
 
+
+    # DRAINS QUEUED EDITOR INPUT EVENTS (CHARS AND KEYS).
     def _drain_editor_input_queue(self):
         while self._editor_input_queue:
             kind, data = self._editor_input_queue.popleft()
@@ -123,6 +126,8 @@ class _EditorInputMixin:
                 vk, shift, ctrl = data
                 self.handle_editor_key(vk, shift, ctrl)
 
+
+    # CONVERTS A MOUSE POSITION TO A RAW TEXT INDEX.
     def _mouse_pos_to_raw_index(self, mx: float, my: float) -> int:
         if not dpg.does_item_exist("asr_left_scroll"):
             return len(self._transcript_raw_text)
@@ -144,6 +149,8 @@ class _EditorInputMixin:
         w_idx = ls + col
         return self._transcript_wrap_map[min(w_idx, len(self._transcript_wrap_map) - 1)]
 
+
+    # POLLS MOUSE STATE FOR CARET PLACEMENT, DRAG-SELECTION, AND FOCUS.
     def _poll_editor_mouse(self):
         if not getattr(self, "_dpg_context_ready", False):
             return

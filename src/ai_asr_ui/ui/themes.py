@@ -12,8 +12,8 @@ from .assets import APP_DIR
 class AIAsrThemesMixin:
     """Mixin for AI ASR fonts and light anodized-silver themes."""
 
+    # REGISTERS BUNDLED INTER FONTS MATCHING THE AI ASR TYPOGRAPHIC SCALE.
     def _setup_fonts(self):
-        """Registers bundled Inter fonts matching the AI ASR typographic scale."""
         bundled_dir = os.path.join(APP_DIR, "assets", "fonts")
         system_dir = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Fonts")
 
@@ -32,9 +32,6 @@ class AIAsrThemesMixin:
 
         with dpg.font_registry():
             if p_reg and os.path.exists(p_reg):
-                # Heavier, bolder face for the transcript & translation panes
-                # (thicker / bold text). Falls back to the regular face when no
-                # bold font file is bundled or installed.
                 _bold_src = p_bold if (p_bold and os.path.exists(p_bold)) else p_reg
                 self.font_transcript = dpg.add_font(_bold_src, self.s(18))
                 self.font_body_lg = dpg.add_font(p_reg, self.s(15))
@@ -54,9 +51,9 @@ class AIAsrThemesMixin:
                 self.font_semibold_md = None
                 self.font_label_bold = None
 
+
+    # CREATES ALL LIGHT ANODIZED-SILVER & LIQUID-GLASS THEMES.
     def _setup_themes(self):
-        """Creates all light anodized-silver & liquid-glass themes."""
-        # Global light silver theme
         with dpg.theme() as self.theme_asr_global:
             with dpg.theme_component(dpg.mvAll):
                 dpg.add_theme_color(dpg.mvThemeCol_WindowBg, (238, 241, 245, 255))
@@ -71,7 +68,6 @@ class AIAsrThemesMixin:
             with dpg.theme_component(dpg.mvText):
                 dpg.add_theme_style(dpg.mvStyleVar_FramePadding, 0, 0)
 
-        # Primary root window (outer anodized silver bezel container)
         with dpg.theme() as self.theme_asr_root:
             with dpg.theme_component(dpg.mvWindowAppItem):
                 dpg.add_theme_color(dpg.mvThemeCol_WindowBg, (214, 221, 230, 255))
@@ -81,7 +77,6 @@ class AIAsrThemesMixin:
                 dpg.add_theme_style(dpg.mvStyleVar_WindowBorderSize, 1.0)
                 dpg.add_theme_style(dpg.mvStyleVar_WindowRounding, self.s(12))
 
-        # Inner chassis shell
         with dpg.theme() as self.theme_asr_shell:
             with dpg.theme_component(dpg.mvChildWindow):
                 dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (242, 245, 250, 255))
@@ -91,7 +86,6 @@ class AIAsrThemesMixin:
                 dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(10))
                 dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 1.0)
 
-        # Anodized chrome top bars (title bar + language bar)
         with dpg.theme() as self.theme_asr_chrome_bar:
             with dpg.theme_component(dpg.mvChildWindow):
                 dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (244, 247, 251, 255))
@@ -101,7 +95,6 @@ class AIAsrThemesMixin:
                 dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, 0)
                 dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 0.0)
 
-        # Footer enterprise bar
         with dpg.theme() as self.theme_asr_footer_bar:
             with dpg.theme_component(dpg.mvChildWindow):
                 dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (230, 235, 242, 255))
@@ -111,7 +104,6 @@ class AIAsrThemesMixin:
                 dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, 0)
                 dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 0.0)
 
-        # Liquid glass pane container
         with dpg.theme() as self.theme_asr_pane:
             with dpg.theme_component(dpg.mvChildWindow):
                 dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (242, 246, 251, 255))
@@ -121,7 +113,6 @@ class AIAsrThemesMixin:
                 dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, 0)
                 dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 0.0)
 
-        # Language selector recessed well button (centered text, crisp 1px border)
         with dpg.theme() as self.theme_asr_lang_btn:
             with dpg.theme_component(dpg.mvButton):
                 dpg.add_theme_color(dpg.mvThemeCol_Button, (248, 250, 253, 255))
@@ -134,7 +125,6 @@ class AIAsrThemesMixin:
                 dpg.add_theme_style(dpg.mvStyleVar_FramePadding, self.s(12), self.s(6))
                 dpg.add_theme_style(dpg.mvStyleVar_ButtonTextAlign, 0.5, 0.5)
 
-        # Silver pill control button (window - □ × and swap button)
         with dpg.theme() as self.theme_asr_pill_btn:
             with dpg.theme_component(dpg.mvImageButton):
                 dpg.add_theme_color(dpg.mvThemeCol_Button, (244, 247, 252, 255))
@@ -155,7 +145,6 @@ class AIAsrThemesMixin:
                 dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1.0)
                 dpg.add_theme_style(dpg.mvStyleVar_FramePadding, self.s(6), self.s(6))
 
-        # Circular swap button theme
         with dpg.theme() as self.theme_asr_swap_btn:
             with dpg.theme_component(dpg.mvImageButton):
                 dpg.add_theme_color(dpg.mvThemeCol_Button, (245, 248, 252, 255))
@@ -166,7 +155,6 @@ class AIAsrThemesMixin:
                 dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1.0)
                 dpg.add_theme_style(dpg.mvStyleVar_FramePadding, self.s(8), self.s(8))
 
-        # Circular History icon button in title bar
         with dpg.theme() as self.theme_asr_history_btn:
             with dpg.theme_component(dpg.mvImageButton):
                 dpg.add_theme_color(dpg.mvThemeCol_Button, (244, 247, 252, 255))
@@ -177,7 +165,6 @@ class AIAsrThemesMixin:
                 dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 1.0)
                 dpg.add_theme_style(dpg.mvStyleVar_FramePadding, self.s(5.5), self.s(5.5))
 
-        # History button dark slate tooltip
         with dpg.theme() as self.theme_asr_tooltip:
             with dpg.theme_component(dpg.mvTooltip):
                 dpg.add_theme_color(dpg.mvThemeCol_PopupBg, (30, 36, 48, 245))
@@ -189,7 +176,6 @@ class AIAsrThemesMixin:
                 dpg.add_theme_color(dpg.mvThemeCol_Text, (255, 255, 255, 255))
                 dpg.add_theme_style(dpg.mvStyleVar_FramePadding, 0, 0)
 
-        # History left drawer container
         with dpg.theme() as self.theme_asr_history_drawer:
             with dpg.theme_component(dpg.mvChildWindow):
                 dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (238, 243, 250, 255))
@@ -199,7 +185,6 @@ class AIAsrThemesMixin:
                 dpg.add_theme_style(dpg.mvStyleVar_ChildRounding, self.s(10))
                 dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 1.0)
 
-        # Subtle flat close button inside History drawer header
         with dpg.theme() as self.theme_asr_drawer_close_btn:
             with dpg.theme_component(dpg.mvImageButton):
                 dpg.add_theme_color(dpg.mvThemeCol_Button, (0, 0, 0, 0))
@@ -210,8 +195,6 @@ class AIAsrThemesMixin:
                 dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 0.0)
                 dpg.add_theme_style(dpg.mvStyleVar_FramePadding, self.s(5), self.s(5))
 
-        # Flat Clear (×) button at top-right of the left transcript input pane:
-        # only the × glyph is visible — no background box, no border.
         with dpg.theme() as self.theme_asr_clear_btn:
             with dpg.theme_component(dpg.mvImageButton):
                 dpg.add_theme_color(dpg.mvThemeCol_Button, (0, 0, 0, 0))
@@ -222,7 +205,6 @@ class AIAsrThemesMixin:
                 dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 0.0)
                 dpg.add_theme_style(dpg.mvStyleVar_FramePadding, self.s(3), self.s(3))
 
-        # Transparent editable multiline transcript input surface
         with dpg.theme() as self.theme_asr_transcript_input:
             with dpg.theme_component(dpg.mvInputText):
                 dpg.add_theme_color(dpg.mvThemeCol_FrameBg, (0, 0, 0, 0))
@@ -230,8 +212,6 @@ class AIAsrThemesMixin:
                 dpg.add_theme_color(dpg.mvThemeCol_FrameBgActive, (0, 0, 0, 0))
                 dpg.add_theme_color(dpg.mvThemeCol_Text, (20, 24, 32, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_TextSelectedBg, (0, 102, 204, 55))
-                # Blinking caret must be dark: DPG's default InputText cursor
-                # color is white, which would be invisible on this light pane.
                 dpg.add_theme_color(dpg.mvThemeCol_InputTextCursor, (20, 24, 32, 255))
                 dpg.add_theme_color(dpg.mvThemeCol_ScrollbarBg, (0, 0, 0, 0))
                 dpg.add_theme_color(dpg.mvThemeCol_ScrollbarGrab, (150, 160, 176, 220))
@@ -240,12 +220,9 @@ class AIAsrThemesMixin:
                 dpg.add_theme_style(dpg.mvStyleVar_FrameRounding, 0)
                 dpg.add_theme_style(dpg.mvStyleVar_FrameBorderSize, 0.0)
                 dpg.add_theme_style(dpg.mvStyleVar_FramePadding, self.s(2), self.s(2))
-                # Visible vertical scrollbar once the transcript overflows the box
                 dpg.add_theme_style(dpg.mvStyleVar_ScrollbarSize, self.s(8))
                 dpg.add_theme_style(dpg.mvStyleVar_ScrollbarRounding, self.s(4))
 
-        # Scrollable text containers (left transcript editor + right translation output)
-        # Keep scrolling active (no_scrollbar=False) while hiding the visual bar.
         with dpg.theme() as self.theme_asr_right_scroll:
             with dpg.theme_component(dpg.mvChildWindow):
                 dpg.add_theme_color(dpg.mvThemeCol_ChildBg, (0, 0, 0, 0))
@@ -260,7 +237,6 @@ class AIAsrThemesMixin:
                 dpg.add_theme_style(dpg.mvStyleVar_ChildBorderSize, 0.0)
                 dpg.add_theme_style(dpg.mvStyleVar_ScrollbarSize, 0)
 
-        # Zero-spacing horizontal group theme
         with dpg.theme() as self.theme_asr_row_grp:
             with dpg.theme_component(dpg.mvGroup):
                 dpg.add_theme_style(dpg.mvStyleVar_ItemSpacing, self.s(6), 0)

@@ -38,6 +38,7 @@ class LatencyTracker:
     with an unrealistically short deadline.
     """
 
+    # INITIALIZE THE TRACKER WITH AN EWMA SMOOTHING FACTOR.
     def __init__(self, alpha: float = 0.3):
         self._lock = threading.Lock()
         self._alpha = min(1.0, max(0.01, float(alpha)))
@@ -45,43 +46,43 @@ class LatencyTracker:
         self._samples = 0
         self._max_s = 0.0
 
-    # -- introspection ------------------------------------------------------
 
+    # RETURNS THE NUMBER OF RECORDED LATENCY SAMPLES.
     @property
     def samples(self) -> int:
         with self._lock:
             return self._samples
 
+
+    # RETURNS THE CURRENT EWMA LATENCY IN SECONDS.
     @property
     def ewma_s(self) -> float:
         with self._lock:
             return self._ewma_s
 
+
+    # RETURNS THE MAXIMUM OBSERVED LATENCY IN SECONDS.
     @property
     def max_s(self) -> float:
         with self._lock:
             return self._max_s
 
+
+    # CLEARS ALL LEARNED STATE (E.G. AT THE START OF A NEW SESSION).
     def reset(self) -> None:
-        """Clears all learned state (e.g. at the start of a new session)."""
         with self._lock:
             self._ewma_s = 0.0
             self._samples = 0
             self._max_s = 0.0
 
-    # -- observation --------------------------------------------------------
 
+    # RECORDS A COMPLETED (NON-TIMED-OUT) ROUND-TRIP IN SECONDS.
     def observe(self, elapsed_s: float) -> None:
-        """Records a completed (non-timed-out) round-trip in seconds."""
         self._record(max(0.0, float(elapsed_s)))
 
-    def record_timeout(self, limit_s: float) -> None:
-        """Records a censored observation: the request ran at least ``limit_s``.
 
-        A timeout is a lower bound, so the estimate is nudged *up* toward the
-        limit (never down). Repeated timeouts therefore grow the predicted
-        timeout toward the ceiling rather than shrinking it.
-        """
+    # RECORDS A CENSORED OBSERVATION: THE REQUEST RAN AT LEAST LIMIT_S.
+    def record_timeout(self, limit_s: float) -> None:
         limit = max(0.0, float(limit_s))
         with self._lock:
             if limit > self._max_s:
@@ -93,6 +94,8 @@ class LatencyTracker:
                 blended = self._alpha * limit + (1.0 - self._alpha) * self._ewma_s
                 self._ewma_s = max(self._ewma_s, blended)
 
+
+    # RECORDS A SINGLE LATENCY SAMPLE INTO THE EWMA.
     def _record(self, sample: float) -> None:
         if sample <= 0.0:
             return
@@ -105,8 +108,8 @@ class LatencyTracker:
             if sample > self._max_s:
                 self._max_s = sample
 
-    # -- prediction ---------------------------------------------------------
 
+    # PREDICTS A BOUNDED PER-REQUEST TIMEOUT IN SECONDS.
     def predict_timeout(
         self,
         audio_seconds: float = 0.0,
@@ -117,16 +120,6 @@ class LatencyTracker:
         per_second: float = 2.0,
         grace_s: float = 15.0,
     ) -> float:
-        """Predicts a bounded per-request timeout in seconds.
-
-        * No history yet -> ``min_s`` (a generous cold-start floor covering the
-          backend's fixed per-request overhead).
-        * With history -> ``safety * EWMA + per_second * audio_seconds + grace``,
-          clamped to ``[min_s, max_s]``.
-
-        The result is always within ``[min_s, max_s]`` so a single slow sample
-        can never produce an unbounded deadline.
-        """
         floor = max(0.0, float(min_s))
         ceiling = max(floor, float(max_s))
         with self._lock:
@@ -155,6 +148,7 @@ class BackoffPolicy:
     An optional ``rng`` makes the jitter deterministic for tests.
     """
 
+    # INITIALIZE THE BACKOFF POLICY WITH BASE/CAP AND AMPLIFICATION.
     def __init__(
         self,
         base_s: float = 1.0,
@@ -171,27 +165,38 @@ class BackoffPolicy:
         self._rng = rng if rng is not None else random.Random()
         self._consecutive_failures = 0
 
+
+    # RETURNS THE NUMBER OF CONSECUTIVE FAILURES RECORDED.
     @property
     def consecutive_failures(self) -> int:
         with self._lock:
             return self._consecutive_failures
 
+
+    # RESETS THE CONSECUTIVE-FAILURE COUNTER.
     def reset(self) -> None:
         with self._lock:
             self._consecutive_failures = 0
 
+
+    # RECORDS A SUCCESS (RESETS THE FAILURE COUNTER).
     def record_success(self) -> None:
         with self._lock:
             self._consecutive_failures = 0
 
+
+    # RECORDS A FAILURE (INCREMENT THE FAILURE COUNTER).
     def record_failure(self) -> None:
         with self._lock:
             self._consecutive_failures += 1
 
+
+    # RETURNS THE OVERLOAD AMPLIFICATION FACTOR (LOCKED).
     def _amplification_locked(self) -> float:
-        # +50% per consecutive failure, capped at ``max_amplification``.
         return min(self.max_amplification, 1.0 + 0.5 * self._consecutive_failures)
 
+
+    # RETURNS THE SECONDS TO WAIT BEFORE RETRY NUMBER ATTEMPT.
     def next_delay(self, attempt: int) -> float:
         attempt = max(1, int(attempt))
         with self._lock:
@@ -199,7 +204,5 @@ class BackoffPolicy:
             exp = min(self.cap_s, self.base_s * (2 ** (attempt - 1)))
             delay = exp * amp
             if self.jitter:
-                # Equal jitter: keep half the delay as a floor and randomize the
-                # remainder, so retries are decorrelated but never instantaneous.
                 delay = self._rng.uniform(delay / 2.0, delay)
             return max(0.0, delay)

@@ -15,6 +15,7 @@ from ..textutils.text_wrap import wrap_text_with_map
 class _EditorTextMixin:
     """Transcript text / wrapping / measurement methods (mixed into AsrEditorMixin)."""
 
+    # SETS THE RAW TRANSCRIPT TEXT, UPDATES WRAPPING, CARET, AND STREAM REVEAL.
     def _set_transcript_raw(
         self,
         raw_text: str,
@@ -27,8 +28,6 @@ class _EditorTextMixin:
         if len(raw_text) > max_chars:
             raw_text = raw_text[:max_chars]
 
-        # Snapshot what is currently on screen so a streaming append can type
-        # the new tail in instead of replacing everything at once.
         prev_wrapped = self._transcript_wrapped_text
         prev_len = getattr(self, "_displayed_wrapped_len", 0)
 
@@ -53,8 +52,6 @@ class _EditorTextMixin:
                 and len(wrapped) > prev_len
                 and wrapped.startswith(prev_wrapped)
             ):
-                # Clean streaming append: keep the already-visible text and let
-                # _advance_stream_reveal() type the new tail in gradually.
                 animating = True
                 self._stream_reveal_active = True
                 self._stream_reveal_target = len(wrapped)
@@ -63,7 +60,6 @@ class _EditorTextMixin:
                 self._displayed_wrapped_len = prev_len
                 dpg.set_value("asr_transcript_view", wrapped[:prev_len])
             else:
-                # Not an append (edit / clear / shrink / re-wrap): show fully.
                 self._stream_reveal_active = False
                 self._displayed_wrapped_len = len(wrapped)
                 dpg.set_value("asr_transcript_view", wrapped)
@@ -75,14 +71,9 @@ class _EditorTextMixin:
             self._pending_scroll_to_caret = True
             self._ensure_caret_visible()
 
-    def _advance_stream_reveal(self):
-        """Types out pending streaming text one frame-step at a time.
 
-        Called once per render frame. Grows the visible prefix of the wrapped
-        transcript toward the full text at ``_stream_reveal_cps`` characters per
-        second and follows the typing by scrolling to the bottom. Deactivates
-        itself once fully revealed; any non-append edit cancels it.
-        """
+    # TYPES OUT PENDING STREAMING TEXT ONE FRAME-STEP AT A TIME.
+    def _advance_stream_reveal(self):
         if not getattr(self, "_stream_reveal_active", False):
             return
         if not dpg.does_item_exist("asr_transcript_view"):
@@ -104,26 +95,24 @@ class _EditorTextMixin:
             self._stream_reveal_active = False
             self._displayed_wrapped_len = len(wrapped)
             return
-        # Follow the typing through the existing, tested caret-scroll path.
-        # (Raw set_y_scroll/get_y_scroll_max calls are avoided on purpose: in
-        # headless/test contexts the scroll item is not registered and touching
-        # it can fault; _ensure_caret_visible degrades safely instead.)
         self._pending_scroll_to_caret = True
         if self._stream_reveal_now >= int(self._stream_reveal_target):
             self._stream_reveal_active = False
-            # Snap caret/selection to the true end once fully revealed.
             self._caret_raw = len(self._transcript_raw_text)
             self._sel_anchor_raw = self._caret_raw
             self._blink_epoch = time.perf_counter()
 
+
+    # RETURNS USABLE INNER LINE WIDTH (EXCLUDING PADDING & SCROLLBAR) FOR THE LEFT BOX.
     def _transcript_wrap_width(self) -> float:
-        """Returns usable inner line width (excluding padding & scrollbar) for the left box."""
         metrics = getattr(self, "_metrics", None)
         if not metrics:
             return 280.0
         box_w = max(self.s(80), metrics["left_w"] - self.s(54))
         return float(max(self.s(40), box_w - self.s(16)))
 
+
+    # RETURNS THE LINE HEIGHT FOR THE TRANSCRIPT FONT.
     def _transcript_line_height(self) -> float:
         if getattr(self, "_dpg_context_ready", False):
             font = getattr(self, "font_transcript", None)
@@ -135,6 +124,8 @@ class _EditorTextMixin:
                 pass
         return float(self.s(18))
 
+
+    # MEASURES THE WIDTH OF A TEXT SNIPPET IN PIXELS.
     def _measure_transcript_width(self, snippet: str) -> float:
         if not snippet:
             return 0.0
@@ -148,6 +139,8 @@ class _EditorTextMixin:
                 pass
         return float(len(snippet) * self.s(9))
 
+
+    # WRAPS THE RAW TRANSCRIPT TEXT AND RETURNS THE WRAPPED TEXT AND MAP.
     def _wrap_transcript_text(self, raw_text: str):
         return wrap_text_with_map(
             raw_text,
@@ -155,8 +148,9 @@ class _EditorTextMixin:
             self._measure_transcript_width,
         )
 
+
+    # RE-WRAPS EXISTING TRANSCRIPT TEXT WHEN THE WINDOW IS RESIZED.
     def _rewrap_transcript_for_current_width(self):
-        """Re-wraps existing transcript text when the window is resized."""
         if not self._transcript_raw_text:
             return
         wrapped, raw_map = self._wrap_transcript_text(self._transcript_raw_text)

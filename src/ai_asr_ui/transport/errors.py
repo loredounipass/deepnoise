@@ -21,6 +21,7 @@ class TimeoutFailure(TransportError):
 class HttpStatusFailure(TransportError):
     """The remote host returned a non-success HTTP status code."""
 
+    # INITIALIZE THE ERROR WITH A STATUS CODE AND OPTIONAL BODY.
     def __init__(self, message: str, status_code: int, body: str = ""):
         super().__init__(message)
         self.status_code = status_code

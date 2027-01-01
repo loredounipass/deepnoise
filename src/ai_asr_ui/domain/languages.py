@@ -17,8 +17,8 @@ from typing import Dict, Tuple
 class Language:
     """A transcription language: an ISO-639-1 code and its display name."""
 
-    code: str  # sent to the Whisper `language` query parameter
-    name: str  # human-readable label used by the UI buttons
+    code: str
+    name: str
 
 
 ENGLISH = Language(code="en", name="English")
@@ -32,22 +32,22 @@ SUPPORTED_LANGUAGES: Dict[str, Language] = {
 DEFAULT_LANGUAGE_CODE = SPANISH.code
 
 
+# RETURNS THE LANGUAGE FOR A CODE, FALLING BACK TO SPANISH.
 def get_language(code: str) -> Language:
-    """Returns the :class:`Language` for ``code``, falling back to Spanish."""
     normalized = (code or "").strip().lower()
     return SUPPORTED_LANGUAGES.get(normalized, SPANISH)
 
 
+# RETURNS THE DISPLAY NAME FOR A LANGUAGE CODE.
 def language_name(code: str) -> str:
-    """Returns the display name for a language code."""
     return get_language(code).name
 
 
+# RETURNS TRUE WHEN THE CODE MAPS TO A KNOWN TRANSCRIPTION LANGUAGE.
 def is_supported(code: str) -> bool:
-    """Returns True when ``code`` maps to a known transcription language."""
     return (code or "").strip().lower() in SUPPORTED_LANGUAGES
 
 
+# EXCHANGES A (SOURCE, TARGET) LANGUAGE PAIR.
 def swap_pair(source: str, target: str) -> Tuple[str, str]:
-    """Exchanges a ``(source, target)`` language pair."""
     return get_language(target).code, get_language(source).code

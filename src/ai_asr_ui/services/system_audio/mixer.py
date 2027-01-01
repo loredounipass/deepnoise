@@ -23,6 +23,7 @@ from .mixer_lifecycle import _LifecycleMixin
 class MixedAudioCapture(_DeviceAccessMixin, _AudioMixin, _LifecycleMixin):
     """Microphone + system-audio mixer producing one mono 16 kHz stream."""
 
+    # INITIALIZE THE MIXED CAPTURE WITH SAMPLE RATE, DEVICE AND ECHO GUARD.
     def __init__(
         self,
         sample_rate_hz: int = DEFAULT_ASR_CONFIG.sample_rate_hz,
@@ -40,14 +41,9 @@ class MixedAudioCapture(_DeviceAccessMixin, _AudioMixin, _LifecycleMixin):
         self.capture_system = bool(capture_system)
         self.on_level = on_level
 
-        # Conservative acoustic-echo guard: when system audio plays through the
-        # speakers the mic re-records it, doubling words. Removes the dominant
-        # mic echo of the loopback; a strict no-op when there is no echo.
         self._echo_guard = EchoSuppressor(MIXER_RATE) if echo_suppression else None
 
         self._lock = threading.RLock()
-        # Re-entrant so start/stop helpers can call _ensure_started/_close_streams
-        # while serializing all lifecycle transitions (arm/disarm/start/stop).
         self._lifecycle_lock = threading.RLock()
         self._stream: Optional[sd.InputStream] = None
         self._loopback: Optional[SystemAudioLoopback] = None
@@ -55,8 +51,6 @@ class MixedAudioCapture(_DeviceAccessMixin, _AudioMixin, _LifecycleMixin):
         self._mic_fifo = _PcmFifo()
         self._mixer_thread: Optional[threading.Thread] = None
         self._mixer_stop: Optional[threading.Event] = None
-        # Live resamplers owned by the mixer thread, used to drain the
-        # buffered tail into the segmenter/frames on stop without gaps.
         self._mic_rs: Optional[StreamingResampler] = None
         self._sys_rs: Optional[StreamingResampler] = None
         self._rs_lb: Optional[SystemAudioLoopback] = None
@@ -68,45 +62,52 @@ class MixedAudioCapture(_DeviceAccessMixin, _AudioMixin, _LifecycleMixin):
         self._warm = False
         self._capture_rate = self.sample_rate_hz
         self._access_ok_until = 0.0
-        # 10th-percentile ambient RMS collected from the microphone while idle
-        # (warm) so the stream segmenter starts with a realistic noise floor.
         self._ambient_window: Deque[float] = collections.deque(maxlen=150)
         self._ambient_rms = 0.0
 
+
+    # RETURNS TRUE WHILE THE MIXER IS ACTIVELY RECORDING.
     @property
     def is_recording(self) -> bool:
         with self._lock:
             return self._recording
 
+
+    # RETURNS TRUE WHILE THE MIXER KEEPS THE INPUT STREAM WARM.
     @property
     def is_armed(self) -> bool:
         with self._lock:
             return self._warm and self._mixer_thread is not None and self._mixer_thread.is_alive()
 
+
+    # RETURNS TRUE WHILE CAPTURE IS IN STREAMING (SEGMENTED) MODE.
     @property
     def is_streaming(self) -> bool:
         with self._lock:
             return self._streaming
 
+
+    # RETURNS THE MIXER OUTPUT SAMPLE RATE.
     @property
     def capture_rate(self) -> int:
         return MIXER_RATE
 
+
+    # RETURNS THE IDLE AMBIENT RMS LEVEL LEARNED FROM THE MICROPHONE.
     @property
     def ambient_rms(self) -> float:
         with self._lock:
             return float(self._ambient_rms)
 
+
+    # SMOOTHED 0..1 FRACTION OF MIC ENERGY CURRENTLY IDENTIFIED AS ECHO.
     @property
     def echo_ratio(self) -> float:
-        """Smoothed 0..1 fraction of mic energy currently identified as echo.
-
-        Diagnostic only: a sustained high value means the microphone is largely
-        re-recording the system output (speakers), which the guard suppresses.
-        """
         guard = self._echo_guard
         return float(guard.echo_ratio) if guard is not None else 0.0
 
+
+    # RETURNS TRUE WHEN THE SYSTEM-AUDIO LOOPBACK IS ACTIVE.
     @property
     def loopback_active(self) -> bool:
         with self._lock:
@@ -114,12 +115,16 @@ class MixedAudioCapture(_DeviceAccessMixin, _AudioMixin, _LifecycleMixin):
             err = self._loopback_error
         return bool(lb is not None and lb.is_running and not err)
 
+
+    # RETURNS THE NAME OF THE ACTIVE LOOPBACK DEVICE.
     @property
     def loopback_name(self) -> str:
         with self._lock:
             lb = self._loopback
         return getattr(lb, "device_name", "") if lb is not None else ""
 
+
+    # RETURNS THE LAST LOOPBACK ERROR MESSAGE, IF ANY.
     @property
     def loopback_error(self) -> str:
         with self._lock:
@@ -130,6 +135,8 @@ class MixedAudioCapture(_DeviceAccessMixin, _AudioMixin, _LifecycleMixin):
                 return ""
             return getattr(lb, "last_error", None) or "" if lb is not None else ""
 
+
+    # RETURNS A HUMAN-READABLE DESCRIPTION OF THE ACTIVE CAPTURE MODE.
     def describe(self) -> str:
         if not self.capture_system:
             return "microphone only (system capture disabled)"

@@ -11,15 +11,13 @@ import http.client
 from typing import Optional, Tuple
 
 
-# Maximum idle keep-alive connections kept per origin (scheme, host, port).
 _POOL_MAX_PER_ORIGIN = 4
 
 
 class _HttpPoolMixin:
     """Connection-pool methods (mixed into HttpClient)."""
 
-    # -- keep-alive pooling --------------------------------------------------
-
+    # CREATES A NEW HTTP(S) CONNECTION FOR THE GIVEN ORIGIN.
     def _make_connection(
         self, scheme: str, host: str, port: int, timeout: float
     ) -> http.client.HTTPConnection:
@@ -29,6 +27,8 @@ class _HttpPoolMixin:
             )
         return http.client.HTTPConnection(host, port, timeout=timeout)
 
+
+    # POPS AN IDLE CONNECTION FOR KEY OR CREATES A FRESH ONE.
     def _pool_acquire(
         self,
         key: Tuple[str, str, int],
@@ -37,14 +37,11 @@ class _HttpPoolMixin:
         port: int,
         timeout: float,
     ) -> http.client.HTTPConnection:
-        """Pops an idle connection for ``key`` or creates a fresh one."""
         with self._pool_lock:
             bucket = self._pool.get(key)
             conn = bucket.pop() if bucket else None
         if conn is None:
             return self._make_connection(scheme, host, port, timeout)
-        # Per-request timeouts vary (adaptive deadlines): apply the new timeout
-        # to the live socket and remember it in case http.client auto-reconnects.
         conn.timeout = timeout
         try:
             if conn.sock is not None:
@@ -54,13 +51,14 @@ class _HttpPoolMixin:
             return self._make_connection(scheme, host, port, timeout)
         return conn
 
+
+    # RETURNS A FULLY-READ RESPONSE'S CONNECTION TO THE POOL, IF REUSABLE.
     def _pool_release(
         self,
         key: Tuple[str, str, int],
         conn: http.client.HTTPConnection,
         response: http.client.HTTPResponse,
     ) -> None:
-        """Returns a fully-read response's connection to the pool, if reusable."""
         reusable = False
         try:
             reusable = conn.sock is not None and not response.will_close
@@ -77,6 +75,8 @@ class _HttpPoolMixin:
         if overflow:
             self._close_conn(conn)
 
+
+    # CLOSES A SINGLE CONNECTION SAFELY.
     @staticmethod
     def _close_conn(conn: Optional[http.client.HTTPConnection]) -> None:
         if conn is None:
@@ -86,13 +86,9 @@ class _HttpPoolMixin:
         except Exception:
             pass
 
-    def close(self) -> None:
-        """Closes all pooled keep-alive connections (safe to call twice).
 
-        The client stays usable afterwards (fresh connections are created and
-        simply not re-pooled); callers that own the client should call this
-        when done so idle sockets are not held until GC.
-        """
+    # CLOSES ALL POOLED KEEP-ALIVE CONNECTIONS (SAFE TO CALL TWICE).
+    def close(self) -> None:
         with self._pool_lock:
             self._pool_closed = True
             buckets = list(self._pool.values())

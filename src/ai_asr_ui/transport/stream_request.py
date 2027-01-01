@@ -20,12 +20,15 @@ from ..services.audio_segmenter import pcm16_to_wav
 class _StreamRequestMixin:
     """Request / retry methods (mixed into HttpChunkStreamClient)."""
 
+    # RETURNS TRUE WHEN THE CLIENT IS CLOSING OR THE GENERATION IS STALE.
     def _is_closing(self, generation: Optional[int] = None) -> bool:
         with self._cv:
             if generation is not None and generation != self._generation:
                 return True
             return self._closing or not self._running
 
+
+    # SLEEPS UP TO SECONDS BUT RETURNS EARLY IF THE CLIENT CLOSES.
     def _wait_or_close(self, seconds: float, generation: int) -> None:
         deadline = time.monotonic() + max(0.0, seconds)
         while time.monotonic() < deadline:
@@ -33,6 +36,8 @@ class _StreamRequestMixin:
                 return
             time.sleep(min(0.05, max(0.0, deadline - time.monotonic())))
 
+
+    # UPLOADS ONE BATCH CHUNK WITH ADAPTIVE RETRIES, RETURNS (KIND, RESULT).
     def _transcribe_batch(
         self,
         generation: int,
@@ -65,24 +70,15 @@ class _StreamRequestMixin:
                     return ("cancelled", None)
                 self._backoff.record_success()
                 self._breaker.record_success()
-                # Feed the adaptive-concurrency pressure signal with the
-                # observed round-trip time (wall clock, so it also covers upload
-                # time and works for any result shape).
                 self._pressure.observe(time.monotonic() - started)
                 return ("transcript", result)
             except EmptyTranscriptError:
                 return ("empty", None)
             except AsrUnavailableError as err:
-                # Transient failure: teach the pressure tracker a censored
-                # lower bound (the request ran at least this long) and count it
-                # toward the circuit breaker, then back off adaptively.
                 self._pressure.record_timeout(time.monotonic() - started)
                 self._breaker.record_failure()
                 if attempt < max_retries and not self._is_closing(generation):
                     attempt += 1
-                    # Adaptive backoff: exponential + jitter, amplified while the
-                    # backend keeps failing. ``_wait_or_close`` stays cancellable
-                    # so a session close interrupts the retry sleep immediately.
                     self._backoff.record_failure()
                     self._wait_or_close(
                         self._backoff.next_delay(attempt), generation

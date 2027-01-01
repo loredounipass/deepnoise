@@ -55,13 +55,13 @@ from .http_multipart import (
 from .http_pool import _HttpPoolMixin
 
 
-# Chunk size for the bounded incremental body read.
 _READ_CHUNK = 65_536
 
 
 class HttpClient(_HttpPoolMixin):
     """A tiny synchronous HTTP client specialized for ASR audio uploads."""
 
+    # INITIALIZE THE CLIENT WITH A DEFAULT TIMEOUT AND TLS VERIFICATION.
     def __init__(self, timeout_s: float = 120.0, verify_tls: bool = True):
         self.timeout_s = float(timeout_s)
         if verify_tls:
@@ -72,13 +72,8 @@ class HttpClient(_HttpPoolMixin):
                 urllib.request.HTTPSHandler(context=context),
                 _PostPreservingRedirectHandler(),
             )
-        # Keep-alive pool: idle http.client connections per origin. Each popped
-        # connection belongs to exactly one in-flight request until released,
-        # so pooled sockets are never shared concurrently across threads.
         self._pool_lock = threading.Lock()
         self._pool: Dict[Tuple[str, str, int], List[http.client.HTTPConnection]] = {}
-        # Set by close(): connections released afterwards are closed at once
-        # instead of re-entering a pool nobody will drain again.
         self._pool_closed = False
         self._ssl_context = (
             ssl.create_default_context()
@@ -86,6 +81,8 @@ class HttpClient(_HttpPoolMixin):
             else ssl._create_unverified_context()
         )
 
+
+    # BUILDS A URL WITH OPTIONAL ENCODED QUERY PARAMETERS.
     def _build_url(self, url: str, query: Optional[Mapping[str, str]]) -> str:
         if not query:
             return url
@@ -95,18 +92,16 @@ class HttpClient(_HttpPoolMixin):
         separator = "&" if urllib.parse.urlsplit(url).query else "?"
         return f"{url}{separator}{encoded}"
 
+
+    # RESOLVES THE EFFECTIVE TIMEOUT FOR A REQUEST.
     def _resolve_timeout(self, timeout_s: Optional[float]) -> float:
         if timeout_s is None:
             return self.timeout_s
         return max(0.1, float(timeout_s))
 
-    def _read_body_bounded(self, response, timeout: float) -> bytes:
-        """Reads the response body against a wall-clock deadline.
 
-        The per-socket timeout already bounds a single stalled read; this adds a
-        total budget so a server that dribbles many small chunks cannot hold the
-        request open past the deadline.
-        """
+    # READS THE RESPONSE BODY AGAINST A WALL-CLOCK DEADLINE.
+    def _read_body_bounded(self, response, timeout: float) -> bytes:
         deadline = time.monotonic() + timeout
         parts = []
         while True:
@@ -123,6 +118,8 @@ class HttpClient(_HttpPoolMixin):
                 break
         return b"".join(parts)
 
+
+    # EXECUTES ONE REQUEST OVER A POOLED KEEP-ALIVE CONNECTION.
     def _pooled_request(
         self,
         method: str,
@@ -131,15 +128,6 @@ class HttpClient(_HttpPoolMixin):
         headers: Mapping[str, str],
         timeout: float,
     ) -> Tuple[int, Mapping[str, str], bytes]:
-        """Executes one request over a pooled keep-alive connection.
-
-        Follows redirects with POST-preserving semantics (307/308 for every
-        code, hop-capped) and a bounded body read, matching the urllib path.
-        Raises :class:`_RetryViaFreshConnection` only for failures that happen
-        BEFORE any response and are safe to retry on a fresh connection;
-        definitive outcomes (HTTP status, response timeout) are raised directly
-        so a slow backend is never charged twice.
-        """
         current_url = url
         hops = 0
         while True:
@@ -160,29 +148,21 @@ class HttpClient(_HttpPoolMixin):
             try:
                 conn.request(method, target, body=body, headers=dict(headers))
             except TimeoutError as err:
-                # The request itself timed out: the server may hold it.
-                # Never retry on a second connection (would double the stall).
                 self._close_conn(conn)
                 raise TimeoutFailure(
                     f"The ASR service did not respond within {timeout:.0f}s."
                 ) from err
             except (OSError, http.client.HTTPException) as err:
-                # Connect/send failed (DNS, refused, stale pooled socket):
-                # no response was produced, so one fresh-connection retry
-                # is safe.
                 self._close_conn(conn)
                 raise _RetryViaFreshConnection(str(err)) from err
             try:
                 response = conn.getresponse()
             except TimeoutError as err:
-                # Request fully sent, server still thinking: definitive.
                 self._close_conn(conn)
                 raise TimeoutFailure(
                     f"The ASR service did not respond within {timeout:.0f}s."
                 ) from err
             except (OSError, http.client.HTTPException) as err:
-                # A stale pooled socket died before any response (the server
-                # closed an idle connection): retry once on a fresh one.
                 self._close_conn(conn)
                 raise _RetryViaFreshConnection(str(err)) from err
 
@@ -191,15 +171,12 @@ class HttpClient(_HttpPoolMixin):
                 location = response.headers.get("location")
                 if location is not None:
                     if hops >= _MAX_REDIRECTS:
-                        # Fail exactly like the urllib redirect handler does;
-                        # the connection is not worth pooling at this point.
                         self._close_conn(conn)
                         raise ConnectionFailure(
                             f"Too many redirects ({_MAX_REDIRECTS}) contacting "
                             "the ASR service."
                         )
                     try:
-                        # Drain the redirect body so the connection stays reusable.
                         self._read_body_bounded(response, timeout)
                     except TimeoutFailure:
                         self._close_conn(conn)
@@ -209,28 +186,17 @@ class HttpClient(_HttpPoolMixin):
                         raise HttpStatusFailure(
                             f"ASR service returned HTTP {status}", status, ""
                         )
-                    # Hand the connection back: a reusable one is popped again
-                    # for the next hop (same origin), a dead one is closed and
-                    # replaced. Never drop it on the floor (socket leak).
                     self._pool_release(key, conn, response)
-                    # Re-issue the SAME method and body for every redirect code
-                    # (POST-safe, 307/308 semantics; hop-capped above).
                     current_url = urllib.parse.urljoin(current_url, location)
                     hops += 1
                     continue
-                # 3xx WITHOUT a Location header: fall through to the final
-                # response handling below (body is read before any pooling).
 
             try:
                 body_bytes = self._read_body_bounded(response, timeout)
             except BaseException:
-                # A stalled/dribbling response poisons the socket: never
-                # pool it, and never retry (the server may hold the request).
                 self._close_conn(conn)
                 raise
             if not 200 <= status < 300:
-                # The response was fully read: the connection itself may
-                # still be reusable, so pool it before raising the status.
                 self._pool_release(key, conn, response)
                 raise HttpStatusFailure(
                     f"ASR service returned HTTP {status}",
@@ -240,6 +206,8 @@ class HttpClient(_HttpPoolMixin):
             self._pool_release(key, conn, response)
             return status, dict(response.headers), body_bytes
 
+
+    # POSTS A MULTIPART BODY AND RETURNS (STATUS, HEADERS, BODY).
     def post_multipart(
         self,
         url: str,
@@ -251,13 +219,6 @@ class HttpClient(_HttpPoolMixin):
         file_content_type: str = "audio/wav",
         timeout_s: Optional[float] = None,
     ) -> Tuple[int, Mapping[str, str], bytes]:
-        """POSTs a multipart body and returns ``(status, headers, body)``.
-
-        ``timeout_s`` overrides the instance timeout for this request (used for
-        adaptive per-request deadlines). Raises :class:`.errors.HttpStatusFailure`
-        for non-2xx responses and :class:`.errors.ConnectionFailure` /
-        :class:`.errors.TimeoutFailure` for connectivity problems.
-        """
         timeout = self._resolve_timeout(timeout_s)
         request_url = self._build_url(url, query)
         body, boundary = _encode_multipart(
@@ -273,10 +234,6 @@ class HttpClient(_HttpPoolMixin):
         request = urllib.request.Request(request_url, data=body, headers=headers, method="POST")
         request.timeout = timeout
         try:
-            # Prefer the pooled keep-alive path (one TCP+TLS handshake per
-            # origin instead of per request). Falls back to the urllib path
-            # exactly once when the failure is safe to retry on a fresh
-            # connection; definitive outcomes never reach the fallback.
             return self._pooled_request("POST", request_url, body, headers, timeout)
         except _RetryViaFreshConnection:
             pass
@@ -307,13 +264,14 @@ class HttpClient(_HttpPoolMixin):
         except OSError as err:
             raise ConnectionFailure(f"Network error contacting the ASR service: {err}") from err
 
+
+    # PERFORMS A SIMPLE GET (USED FOR LIGHTWEIGHT HEALTH PROBES).
     def get(
         self,
         url: str,
         query: Optional[Mapping[str, str]] = None,
         timeout_s: Optional[float] = None,
     ) -> Tuple[int, bytes]:
-        """Performs a simple GET (used for lightweight health probes)."""
         timeout = self._resolve_timeout(timeout_s)
         request_url = self._build_url(url, query)
         request = urllib.request.Request(
@@ -323,7 +281,6 @@ class HttpClient(_HttpPoolMixin):
         )
         request.timeout = timeout
         try:
-            # Pooled keep-alive path first (same safe-fallback rules as POST).
             status, _headers, body = self._pooled_request(
                 "GET",
                 request_url,

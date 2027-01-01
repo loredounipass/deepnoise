@@ -10,16 +10,12 @@ and exact caret/selection positioning without horizontal overflow.
 from typing import Callable, List, Tuple
 
 
+# WRAPS RAW TEXT TO FIT WITHIN MAX_WIDTH PIXELS, RETURNING TEXT AND RAW MAP.
 def wrap_text_with_map(
     raw_text: str,
     max_width: float,
     measure_fn: Callable[[str], float],
 ) -> Tuple[str, List[int]]:
-    """Wraps ``raw_text`` to fit within ``max_width`` pixels.
-
-    Returns ``(wrapped_text, raw_map)`` where ``len(raw_map) == len(wrapped_text) + 1``
-    and ``raw_map[i]`` gives the corresponding offset in ``raw_text``.
-    """
     if not raw_text:
         return "", [0]
     if max_width <= 0:
@@ -126,13 +122,13 @@ def wrap_text_with_map(
     return "".join(out_chars), raw_map
 
 
+# PROJECTS AN EDIT MADE ON PREVIOUSLY WRAPPED TEXT BACK ONTO THE RAW TEXT.
 def apply_wrapped_edit(
     prev_raw: str,
     prev_wrapped: str,
     prev_map: List[int],
     new_wrapped: str,
 ) -> str:
-    """Projects an edit made on ``prev_wrapped`` back onto ``prev_raw``."""
     if new_wrapped == prev_wrapped:
         return prev_raw
     if not prev_wrapped or len(prev_map) != len(prev_wrapped) + 1:
@@ -157,14 +153,11 @@ def apply_wrapped_edit(
     return prev_raw[:raw_start] + inserted + prev_raw[raw_end:]
 
 
+# MAPS A RAW CHARACTER OFFSET TO ITS CORRESPONDING WRAPPED INDEX.
 def raw_to_wrapped_index(raw_idx: int, raw_map: List[int]) -> int:
-    """Maps a raw character offset to its corresponding wrapped index."""
     if not raw_map:
         return 0
     clamped = max(0, min(raw_idx, raw_map[-1]))
-    # Find the first wrapped position whose raw offset reaches clamped.
-    # For a synthetic mid-word newline at clamped, prefer the position after '\n'
-    # when typing moves into the next line.
     best = 0
     for w_idx, r_val in enumerate(raw_map):
         if r_val <= clamped:
@@ -174,8 +167,8 @@ def raw_to_wrapped_index(raw_idx: int, raw_map: List[int]) -> int:
     return best
 
 
+# RETURNS CHARACTER RANGES (START, END) FOR EACH VISUAL LINE.
 def wrapped_line_bounds(wrapped_text: str) -> List[Tuple[int, int]]:
-    """Returns ``[(start, end), ...]`` character ranges for each visual line."""
     bounds: List[Tuple[int, int]] = []
     start = 0
     total = len(wrapped_text)
@@ -189,10 +182,10 @@ def wrapped_line_bounds(wrapped_text: str) -> List[Tuple[int, int]]:
     return bounds
 
 
+# CONVERTS A WRAPPED INDEX INTO (LINE_INDEX, COLUMN_OFFSET).
 def wrapped_index_to_line_col(
     wrapped_idx: int, bounds: List[Tuple[int, int]]
 ) -> Tuple[int, int]:
-    """Converts a wrapped index into ``(line_index, column_offset)``."""
     for li, (ls, le) in enumerate(bounds):
         if wrapped_idx <= le:
             return li, max(0, wrapped_idx - ls)
@@ -201,10 +194,10 @@ def wrapped_index_to_line_col(
     return last_li, max(0, le - ls)
 
 
+# FINDS THE NEAREST CHARACTER COLUMN IN LINE TEXT FOR A PIXEL OFFSET.
 def x_to_column(
     line_text: str, target_x: float, measure_fn: Callable[[str], float]
 ) -> int:
-    """Finds the nearest character column in ``line_text`` for pixel offset ``target_x``."""
     if target_x <= 0 or not line_text:
         return 0
     prev_w = 0.0

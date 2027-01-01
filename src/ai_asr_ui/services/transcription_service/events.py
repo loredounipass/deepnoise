@@ -7,12 +7,11 @@ so existing ``from ...transcription_service import EVENT_*`` keeps working.
 from typing import Tuple
 
 
-# Event kinds emitted onto the queue (payload type in comments).
-EVENT_STATE = "state"                      # payload: RecordingState
-EVENT_TRANSCRIPT = "transcript"            # payload: TranscriptResult (batch)
-EVENT_STREAM_TRANSCRIPT = "stream_text"    # payload: str (one streaming utterance)
-EVENT_ERROR = "error"                      # payload: str (user-facing message)
-EVENT_MIC_ENABLED = "mic_enabled"          # payload: bool
+EVENT_STATE = "state"
+EVENT_TRANSCRIPT = "transcript"
+EVENT_STREAM_TRANSCRIPT = "stream_text"
+EVENT_ERROR = "error"
+EVENT_MIC_ENABLED = "mic_enabled"
 
 Event = Tuple[str, object]
 
@@ -26,6 +25,7 @@ class StreamTranscriptText(str):
     concurrently and the shared history's last item belongs to another one.
     """
 
+    # CONSTRUCT THE STREAM TEXT AND ATTACH LATENCY METADATA ATTRIBUTES.
     def __new__(
         cls,
         text: str,

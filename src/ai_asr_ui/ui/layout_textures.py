@@ -21,8 +21,8 @@ from .assets import (
 class LayoutTexturesMixin:
     """Loads and registers the static icon & gradient textures."""
 
+    # GENERATES STATIC VECTOR ICONS AND SCALABLE GRADIENT TEXTURES FOR ANY WINDOW SIZE.
     def _load_textures(self):
-        """Generates static vector icons and scalable gradient textures for any window size."""
         icon_specs = [
             ("asr_icon_win_min", "win_min", self.s(13), (90, 99, 114, 255)),
             ("asr_icon_win_max", "win_max", self.s(13), (90, 99, 114, 255)),

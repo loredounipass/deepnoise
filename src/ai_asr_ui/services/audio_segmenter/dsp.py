@@ -12,13 +12,13 @@ from typing import Optional
 import numpy as np
 
 
+# WRAPS RAW LITTLE-ENDIAN PCM BYTES IN A STANDARD RIFF/WAVE HEADER.
 def pcm16_to_wav(
     pcm_bytes: bytes,
     sample_rate_hz: int = 16000,
     channels: int = 1,
     sample_width_bytes: int = 2,
 ) -> bytes:
-    """Wraps raw little-endian PCM bytes in a standard RIFF/WAVE header."""
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wf:
         wf.setnchannels(int(channels))
@@ -32,6 +32,7 @@ DEFAULT_RESAMPLE_TAPS = 127
 _KAISER_BETA = 8.0
 
 
+# DESIGNS A LINEAR-PHASE KAISER-WINDOWED SINC ANTI-ALIAS LOW-PASS KERNEL.
 def _design_lowpass_kernel(
     src_rate: int,
     dst_rate: int,
@@ -39,12 +40,6 @@ def _design_lowpass_kernel(
     cutoff_ratio: float = 0.5,
     beta: float = _KAISER_BETA,
 ) -> np.ndarray:
-    """Linear-phase Kaiser-windowed sinc anti-alias low-pass kernel.
-
-    ``cutoff_ratio=0.5`` places the cutoff at the destination Nyquist
-    frequency. 127 taps / Kaiser beta 8 keep the speech band flat to ~7 kHz
-    while suppressing aliasing from 9 kHz downward by >80 dB at 48k -> 16k.
-    """
     taps = int(taps)
     if taps < 3:
         taps = 3
@@ -59,13 +54,13 @@ def _design_lowpass_kernel(
     return kernel
 
 
+# RESAMPLES MONO FLOAT AUDIO; LOW-PASS ANTI-ALIASES WHEN DOWNSAMPLING.
 def resample_audio(
     audio: np.ndarray,
     src_rate: int,
     dst_rate: int,
     taps: int = DEFAULT_RESAMPLE_TAPS,
 ) -> np.ndarray:
-    """Resamples mono float audio; low-pass anti-aliases when downsampling."""
     audio = np.asarray(audio, dtype=np.float32)
     if audio.size == 0 or src_rate == dst_rate or src_rate <= 0 or dst_rate <= 0:
         return audio
@@ -76,14 +71,10 @@ def resample_audio(
     work = audio.astype(np.float64)
     if src_rate > dst_rate:
         kernel = _design_lowpass_kernel(src_rate, dst_rate, taps)
-        # Edge-pad before filtering: zero padding would attenuate/ring at both
-        # ends of every short block (e.g. the 20 ms mixer ticks), creating a
-        # periodic boundary artifact; edge padding keeps block joins seamless.
         pad = kernel.size // 2
         padded = np.pad(work, (pad, pad), mode="edge")
         work = np.convolve(padded, kernel, mode="valid")
 
-    # Exact source-time step so both duration and pitch are preserved.
     step = float(src_rate) / float(dst_rate)
     x_tgt = np.arange(n_target, dtype=np.float64) * step
     x_tgt = np.minimum(x_tgt, float(audio.size - 1))
@@ -106,6 +97,7 @@ class StreamingResampler:
     cross-stream lag when mic and loopback run at different rates).
     """
 
+    # INITIALIZE THE STREAMING RESAMPLER WITH SOURCE AND DESTINATION RATES.
     def __init__(
         self,
         src_rate: int,
@@ -128,6 +120,8 @@ class StreamingResampler:
         self._hist_ready = False
         self._delay_pending = self._taps // 2 if self._kernel is not None else 0
 
+
+    # RESETS THE RESAMPLER STATE (BUFFER, PHASE, FIR HISTORY).
     def reset(self) -> None:
         self._buf = np.zeros(0, dtype=np.float32)
         self._base = 0
@@ -136,6 +130,8 @@ class StreamingResampler:
         self._hist_ready = False
         self._delay_pending = self._taps // 2 if self._kernel is not None else 0
 
+
+    # ACCEPTS SOURCE-RATE MONO SAMPLES, FILTERS AND BUFFERS THEM.
     def push(self, block: np.ndarray) -> None:
         if block is None:
             return
@@ -145,8 +141,6 @@ class StreamingResampler:
         if self._kernel is not None:
             src = arr.astype(np.float64)
             if not self._hist_ready:
-                # Seed the FIR history with the first sample (edge padding) so
-                # the very first output has no fade-in from digital zero.
                 self._hist = np.full(
                     self._taps - 1, float(src[0]), dtype=np.float64
                 )
@@ -167,12 +161,9 @@ class StreamingResampler:
         else:
             self._buf = arr.copy()
 
-    def available_outputs(self) -> int:
-        """Number of destination samples ``pull()`` can produce without holding.
 
-        Conservative: requires the next source sample for interpolation, so at
-        most ``src/dst`` samples are held back until the next push.
-        """
+    # RETURNS THE NUMBER OF DESTINATION SAMPLES PULL() CAN PRODUCE.
+    def available_outputs(self) -> int:
         if self._buf.size < 2:
             return 0
         frontier = self._base + self._buf.size - 1
@@ -180,6 +171,8 @@ class StreamingResampler:
             return 0
         return int(np.floor((frontier - 1 - self._pos) / self._step)) + 1
 
+
+    # PRODUCES EXACTLY N DESTINATION-RATE SAMPLES VIA INTERPOLATION.
     def pull(self, n_samples: int) -> np.ndarray:
         n = int(n_samples)
         if n <= 0:
@@ -198,8 +191,6 @@ class StreamingResampler:
             out = np.zeros(n, dtype=np.float32)
         self._pos = float(positions[-1] + self._step)
 
-        # Discard samples strictly behind the next output time, keeping the
-        # floor sample as interpolation anchor for fractional positions.
         target_base = int(np.floor(self._pos))
         if target_base > self._base:
             drop = target_base - self._base
@@ -212,15 +203,8 @@ class StreamingResampler:
         return out
 
 
+# CONVERTS MONO/MULTICHANNEL FRAMES TO MONO WITHOUT PHASE CANCELLATION.
 def downmix_to_mono(data: np.ndarray) -> np.ndarray:
-    """Converts mono/multichannel frames to mono without phase cancellation.
-
-    - Silent/dead channels are ignored instead of diluting the active ones.
-    - Channels whose waveform is inverted relative to the strongest channel
-      (negative correlation < -0.2, e.g. anti-phase stereo mic or loopback)
-      are polarity-aligned before averaging, so they add instead of cancel.
-    - In-phase channels are averaged, preserving amplitude (L == R -> L).
-    """
     arr = np.asarray(data)
     if arr.ndim == 1:
         return arr.astype(np.float32, copy=False)
@@ -255,20 +239,12 @@ def downmix_to_mono(data: np.ndarray) -> np.ndarray:
     return mixed.astype(np.float32)
 
 
+# BOOSTS QUIET AUDIO TOWARD TARGET_RMS WITH LINEAR, PEAK-SAFE GAIN.
 def normalize_audio(
     audio: np.ndarray,
     target_rms: float = 0.1,
     max_gain: float = 4000.0,
 ) -> np.ndarray:
-    """Boosts quiet audio toward ``target_rms`` with linear, peak-safe gain.
-
-    Quiet audio is amplified toward ``target_rms`` (bounded by ``max_gain`` and
-    by peak headroom ``0.98 / peak`` so it can never clip).  Audio already at or
-    above the target is never attenuated unless its peak actually exceeds full
-    scale, in which case the whole block is scaled linearly to ``0.999`` - this
-    avoids hard clipping distortion while preserving the waveform.  No limiter
-    or waveshaper is ever applied.
-    """
     audio = np.asarray(audio, dtype=np.float32)
     if audio.size == 0:
         return audio
@@ -284,8 +260,6 @@ def normalize_audio(
             gain = min(wanted, float(max_gain))
             if peak > 0.0:
                 gain = min(gain, 0.98 / peak)
-    # Never exceed full scale: high-level input is scaled down linearly (just
-    # enough to avoid int16 wrap/clip), never limited or waveshaped.
     if peak * gain > 0.999:
         gain = 0.999 / peak
     if abs(gain - 1.0) < 1e-12:

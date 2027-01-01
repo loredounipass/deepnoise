@@ -12,8 +12,8 @@ import dearpygui.dearpygui as dpg
 class LayoutPanesMixin:
     """Builds the dual panes and handles capsule click routing."""
 
+    # ROUTES CLICKS ON THE BOTTOM-LEFT CAPSULE TO THE TOGGLE SWITCH OR MIC BUTTON.
     def _on_capsule_clicked(self, sender=None, app_data=None):
-        """Routes clicks on the bottom-left capsule to the toggle switch or mic button."""
         if not dpg.does_item_exist("asr_left_ctrl_dl"):
             return
         try:
@@ -29,8 +29,9 @@ class LayoutPanesMixin:
         except Exception:
             pass
 
+
+    # BUILDS THE DUAL FROSTED LIQUID-GLASS PANES WITH INTERACTIVE CAPSULE & DIVIDER.
     def _build_dual_panes(self, m: dict):
-        """Builds the dual frosted liquid-glass panes with interactive capsule & divider."""
         left_w = m["left_w"]
         right_w = m["right_w"]
         pane_h = m["pane_h"]
@@ -38,7 +39,6 @@ class LayoutPanesMixin:
         right_x = div_x + 1
         cg = self._compute_left_controls_geom(left_w, pane_h)
 
-        # Left Pane: Frosted glass image + crisp 1px divider + interactive capsule + editable input + Clear ×
         with dpg.child_window(
             tag="asr_left_pane",
             pos=[1, m["y_panes"]],
@@ -58,7 +58,6 @@ class LayoutPanesMixin:
                 soft=True,
             )
 
-            # Isolated capsule container hosting the interactive toggle + mic drawlist
             with dpg.child_window(
                 tag="asr_cap_wrap",
                 pos=[cg["cap_x"], cg["cap_y"]],
@@ -155,9 +154,6 @@ class LayoutPanesMixin:
             if self.font_label:
                 dpg.bind_item_font("asr_char_counter", self.font_label)
 
-            # Scrollable, native word-wrapped editable transcript surface:
-            # avoids Dear ImGui InputTextMultiline's lack of word wrap and stale
-            # active edit buffer by rendering wrapped text directly with dpg.add_text.
             left_box_w = max(self.s(80), left_w - self.s(54))
             left_box_h = max(self.s(40), cg["div_y"] - self.s(28))
             left_wrap_w = max(self.s(40), left_box_w - self.s(16))
@@ -181,7 +177,6 @@ class LayoutPanesMixin:
                     dpg.bind_item_font("asr_transcript_view", self.font_transcript)
             dpg.bind_item_theme("asr_left_scroll", self.theme_asr_right_scroll)
 
-            # Top-right flat Clear (×) button: bare glyph, no box around it
             clear_icon_sz = self.s(12)
             clear_btn_x = left_w - self.s(38)
             clear_btn_y = self.s(12)
@@ -203,7 +198,6 @@ class LayoutPanesMixin:
 
         dpg.bind_item_theme("asr_left_pane", self.theme_asr_pane)
 
-        # Center 1px vertical divider
         dpg.add_image(
             "asr_tex_divider",
             pos=[div_x, m["y_panes"]],
@@ -212,7 +206,6 @@ class LayoutPanesMixin:
             tag="asr_div_v",
         )
 
-        # Right Pane: Interpreter AI agent output
         right_box_w = max(self.s(80), right_w - self.s(32))
         right_box_h = max(self.s(40), pane_h - self.s(28))
         right_wrap_w = max(self.s(40), right_box_w - self.s(12))
@@ -257,7 +250,6 @@ class LayoutPanesMixin:
                     )
             dpg.bind_item_theme("asr_right_dot_wrap", self.theme_asr_pane)
 
-            # Scrollable, word-wrapped translation output surface (shown when translation text is set)
             with dpg.child_window(
                 tag="asr_right_scroll",
                 pos=[self.s(16), self.s(14)],

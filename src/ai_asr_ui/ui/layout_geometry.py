@@ -11,8 +11,8 @@ of the original ``layout`` module.
 class LayoutGeometryMixin:
     """Pure layout metrics, positions, and geometry computation."""
 
+    # COMPUTES EXACT PIXEL GEOMETRY FOR THE BEZEL, CHROME BARS, PANES, AND FOOTER.
     def _compute_layout_metrics(self, vp_w: int, vp_h: int) -> dict:
-        """Computes exact pixel geometry for the bezel, chrome bars, panes, and footer."""
         bezel_pad = self.s(4)
         shell_w = max(self.s(300), vp_w - 2 * bezel_pad)
         shell_h = max(self.s(260), vp_h - 2 * bezel_pad)
@@ -56,6 +56,8 @@ class LayoutGeometryMixin:
             "y_footer": y_footer,
         }
 
+
+    # COMPUTES TITLE BAR BUTTON AND PILL POSITIONS.
     def _compute_title_positions(self, m: dict) -> dict:
         w = m["inner_w"]
         h = m["title_h"]
@@ -85,6 +87,8 @@ class LayoutGeometryMixin:
             "pill_h": pill_h,
         }
 
+
+    # COMPUTES LANGUAGE BAR BUTTON AND SWAP POSITIONS.
     def _compute_lang_positions(self, m: dict) -> dict:
         w = m["inner_w"]
         h = m["lang_h"]
@@ -111,6 +115,8 @@ class LayoutGeometryMixin:
             "right_sel_w": right_sel_w,
         }
 
+
+    # COMPUTES LEFT-PANE CONTROL (SWITCH + MIC) GEOMETRY.
     def _compute_left_controls_geom(self, left_w: int, pane_h: int) -> dict:
         ctrl_h = self.s(54)
         div_y = pane_h - ctrl_h
@@ -151,7 +157,6 @@ class LayoutGeometryMixin:
             "mic_cx": mic_cx,
             "mic_cy": mic_cy,
             "mic_sz": mic_sz,
-            # Non-overlapping split X inside the capsule (between switch and mic)
             "cap_split_x": (sw_x - cap_x) + sw_w + self.s(2),
             "sw_hit_x": sw_x - self.s(2),
             "sw_hit_w": sw_w + self.s(4),
@@ -159,6 +164,8 @@ class LayoutGeometryMixin:
             "mic_hit_w": self.s(32),
         }
 
+
+    # COMPUTES HISTORY DRAWER GEOMETRY.
     def _compute_history_geom(self, m: dict) -> dict:
         drawer_w = max(self.s(220), min(self.s(265), int(m["inner_w"] * 0.40)))
         drawer_h = m["shell_h"] - 2

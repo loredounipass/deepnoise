@@ -22,13 +22,8 @@ from ..config import DEFAULT_ASR_CONFIG
 from ..domain.models import RecordingChunk
 from .audio_segmenter import downmix_to_mono, normalize_audio, resample_audio
 
-# Duration of the pre-recording permission probe and the peak level below
-# which a signal is considered "no microphone at all" (a blocked mic delivers
-# exact zeros, while a real - even silent - room always carries dither noise).
 MIC_PROBE_SECONDS = 0.4
 _SILENT_PEAK = 1e-9
-# A successful probe is cached this long so repeated recordings do not pay
-# the probe delay every time.
 _ACCESS_CACHE_SECONDS = 30.0
 
 
@@ -39,6 +34,7 @@ class CaptureError(Exception):
 class MicrophoneCapture:
     """Thread-safe single-shot microphone recorder producing WAV bytes."""
 
+    # INITIALIZE THE CAPTURE WITH SAMPLE RATE, CHANNELS, DEVICE AND CALLBACKS.
     def __init__(
         self,
         sample_rate_hz: int = DEFAULT_ASR_CONFIG.sample_rate_hz,
@@ -51,7 +47,7 @@ class MicrophoneCapture:
         self.channels = int(channels)
         self.device = device
         self.max_seconds = float(max_seconds)
-        self.on_level = on_level  # optional peak-level callback (0.0..1.0)
+        self.on_level = on_level
 
         self._lock = threading.RLock()
         self._stream: Optional[sd.InputStream] = None
@@ -59,47 +55,50 @@ class MicrophoneCapture:
         self._recording = False
         self._started_at = 0.0
         self._capture_rate = self.sample_rate_hz
-        # Streaming mode: when active, blocks are handed to a segmenter (which
-        # emits utterance-sized PCM chunks) instead of being buffered in RAM.
         self._streaming = False
         self._segmenter = None
-        # Monotonic deadline until which a successful permission probe is trusted.
         self._access_ok_until = 0.0
-        # Warm mode: the input stream stays open between recordings (armed by
-        # the microphone toggle) so pressing record starts instantly.
         self._warm = False
-        # Idle ambient RMS (10th percentile of recent centered blocks) used to
-        # bootstrap the streaming voice gate's noise floor.
         self._ambient_window: Deque[float] = collections.deque(maxlen=150)
         self._ambient_rms = 0.0
 
+
+    # RETURNS TRUE WHILE THE MICROPHONE IS ACTIVELY RECORDING.
     @property
     def is_recording(self) -> bool:
         with self._lock:
             return self._recording
 
+
+    # RETURNS TRUE WHILE THE MICROPHONE TOGGLE KEEPS THE INPUT STREAM OPEN.
     @property
     def is_armed(self) -> bool:
-        """True while the microphone toggle keeps the input stream open."""
         with self._lock:
             return self._warm and self._stream is not None
 
+
+    # RETURNS THE SAMPLE RATE THE INPUT STREAM ACTUALLY OPENED AT.
     @property
     def capture_rate(self) -> int:
-        """The sample rate the input stream actually opened at."""
         with self._lock:
             return self._capture_rate
 
+
+    # RETURNS TRUE WHILE CAPTURE IS IN STREAMING (SEGMENTED) MODE.
     @property
     def is_streaming(self) -> bool:
         with self._lock:
             return self._streaming
 
+
+    # RETURNS THE IDLE AMBIENT RMS LEVEL LEARNED FROM RECENT BLOCKS.
     @property
     def ambient_rms(self) -> float:
         with self._lock:
             return float(self._ambient_rms)
 
+
+    # UPDATES THE IDLE AMBIENT RMS FROM A CENTERED MONO BLOCK.
     def _update_ambient_locked(self, mono: np.ndarray) -> None:
         if mono.size == 0:
             return
@@ -117,18 +116,9 @@ class MicrophoneCapture:
                 np.percentile(np.fromiter(self._ambient_window, dtype=np.float64), 10)
             )
 
-    # --- capture lifecycle -------------------------------------------------
 
+    # VERIFIES MICROPHONE ACCESS BEFORE RECORDING STARTS.
     def check_access(self):
-        """Verifies microphone access before recording starts.
-
-        Windows delivers all-zero audio to desktop apps when microphone
-        privacy access is blocked, instead of raising an error; that silence
-        previously surfaced only as "Whisper did not detect speech". A short
-        probe distinguishes a blocked/absent microphone up front and raises an
-        actionable :class:`CaptureError`. Successful probes are cached briefly
-        so repeated recordings do not pay the probe delay every time.
-        """
         now = time.monotonic()
         if now < self._access_ok_until:
             return
@@ -142,14 +132,9 @@ class MicrophoneCapture:
             )
         self._access_ok_until = now + _ACCESS_CACHE_SECONDS
 
-    def _candidate_rates(self):
-        """Prefers the device's native rate for full-band capture, then 16 kHz.
 
-        Capturing at the native 48/44.1 kHz rate and anti-alias resampling in
-        software preserves the full speech band and avoids PortAudio/driver
-        downsampling to 16 kHz. 16 kHz remains as a fallback for devices that
-        cannot open at their nominal default rate.
-        """
+    # RETURNS CANDIDATE SAMPLE RATES, PREFERRING THE DEVICE NATIVE RATE.
+    def _candidate_rates(self):
         rates = []
         try:
             dev_info = sd.query_devices(self.device, "input")
@@ -162,8 +147,9 @@ class MicrophoneCapture:
             rates.append(self.sample_rate_hz)
         return rates
 
+
+    # OPENS THE INPUT STREAM BRIEFLY AND RETURNS THE PEAK SAMPLE LEVEL.
     def _probe_microphone(self) -> float:
-        """Opens the input stream briefly and returns the peak sample level."""
         peak = 0.0
 
         def _on_block(indata, frames, time_info, status):
@@ -193,13 +179,9 @@ class MicrophoneCapture:
                 last_err = err
         raise CaptureError(f"Could not open the microphone: {last_err}") from last_err
 
-    def arm(self):
-        """Opens the input stream and keeps it warm until :meth:`disarm`.
 
-        Serialized under ``self._lock`` so concurrent arm calls cannot open two
-        devices (leaking one). An already-open stream is simply re-armed
-        without another 0.4 s permission probe.
-        """
+    # OPENS THE INPUT STREAM AND KEEPS IT WARM UNTIL DISARM.
+    def arm(self):
         with self._lock:
             if self._stream is None:
                 self.check_access()
@@ -208,8 +190,9 @@ class MicrophoneCapture:
                 self._ambient_rms = 0.0
             self._warm = True
 
+
+    # CLOSES THE WARM INPUT STREAM AND DISCARDS ANY IN-FLIGHT CAPTURE.
     def disarm(self):
-        """Closes the warm input stream and discards any in-flight capture."""
         with self._lock:
             self._warm = False
             self._recording = False
@@ -225,33 +208,26 @@ class MicrophoneCapture:
             except Exception:
                 pass
 
+
+    # BEGINS BUFFERING AUDIO, REUSING THE WARM STREAM WHEN ARMED.
     def start(self):
-        """Begins buffering audio, reusing the warm stream when armed."""
         with self._lock:
             if self._recording:
                 return
             if self._stream is None:
-                # Cold start: probe permissions, then open the device.
                 self.check_access()
                 self._open_stream()
             self._frames = []
             self._started_at = time.monotonic()
             self._recording = True
 
-    def start_streaming(self, segmenter):
-        """Starts streaming capture, reusing the warm stream when armed.
 
-        Instead of buffering every block in RAM, each captured block is handed to
-        ``segmenter`` (an :class:`AudioSegmenter`), which emits utterance-sized
-        PCM chunks. This bounds memory regardless of recording length. The
-        segmenter's capture rate is synchronized with the rate the stream opened
-        at (which may differ from the native 16 kHz request).
-        """
+    # STARTS STREAMING CAPTURE, REUSING THE WARM STREAM WHEN ARMED.
+    def start_streaming(self, segmenter):
         with self._lock:
             if self._recording:
                 return
             if self._stream is None:
-                # Cold start: probe permissions, then open the device.
                 self.check_access()
                 self._open_stream()
             self._frames = []
@@ -263,19 +239,14 @@ class MicrophoneCapture:
             self._streaming = True
             self._recording = True
 
-    def stop_streaming(self):
-        """Stops streaming capture, flushing the segmenter's buffered tail.
 
-        Returns the number of chunks the segmenter emitted (diagnostics). The
-        caller is responsible for sending the protocol ``stop`` afterwards.
-        """
+    # STOPS STREAMING CAPTURE, FLUSHING THE SEGMENTER'S BUFFERED TAIL.
+    def stop_streaming(self):
         with self._lock:
             if not self._recording:
                 raise CaptureError("Capture is not currently recording.")
             self._recording = False
             stream = self._stream
-            # Keep the device open while armed so the next recording is instant;
-            # the callback drops blocks until _recording flips back on.
             keep_open = self._warm and stream is not None
             if not keep_open:
                 self._stream = None
@@ -299,8 +270,9 @@ class MicrophoneCapture:
                 pass
         return emitted
 
+
+    # TRIES THE DEVICE NATIVE RATE FIRST, THEN 16 KHZ AS A FALLBACK.
     def _open_stream(self):
-        """Tries the device native rate first, then 16 kHz as a fallback."""
         last_err: Optional[Exception] = None
         for rate in self._candidate_rates():
             try:
@@ -314,7 +286,7 @@ class MicrophoneCapture:
                 )
                 self._stream.start()
                 return
-            except Exception as err:  # pragma: no cover - device dependent
+            except Exception as err:
                 last_err = err
                 if self._stream is not None:
                     try:
@@ -324,8 +296,9 @@ class MicrophoneCapture:
                 self._stream = None
         raise CaptureError(f"Could not open the microphone: {last_err}")
 
+
+    # PORTAUDIO CALLBACK: DOWNMIX, THEN BUFFER OR SEGMENT UNDER THE LOCK.
     def _callback(self, indata, frames, time_info, status):
-        """PortAudio callback: downmix, then buffer or segment under the lock."""
         level = 0.0
         try:
             mono = downmix_to_mono(indata)
@@ -334,11 +307,8 @@ class MicrophoneCapture:
 
             with self._lock:
                 if not self._recording:
-                    # Warm idle: learn the ambient floor for the next session.
                     self._update_ambient_locked(mono)
                     return
-                # Feed/flush are serialized by self._lock so stop_streaming()
-                # can never flush the segmenter while a block is being fed.
                 if self._streaming:
                     if self._segmenter is not None:
                         self._segmenter.feed(mono)
@@ -351,24 +321,20 @@ class MicrophoneCapture:
                 except Exception:
                     pass
         except Exception:
-            # Never let a callback error abort the PortAudio stream.
             pass
 
+
+    # STOPS CAPTURE AND RETURNS THE RECORDED AUDIO AS A WAV CHUNK.
     def stop(self) -> RecordingChunk:
-        """Stops capture and returns the recorded audio as a WAV chunk."""
         with self._lock:
             if not self._recording:
                 raise CaptureError("Capture is not currently recording.")
             self._recording = False
             stream = self._stream
-            # Keep the device open while armed so the next recording is instant;
-            # the callback drops blocks until _recording flips back on.
             keep_open = self._warm and stream is not None
             if not keep_open:
                 self._stream = None
             duration = time.monotonic() - self._started_at
-            # Detach frames atomically with stopping so a concurrent disarm/
-            # cancel cannot clear them between capture stop and encoding.
             frames = self._frames
             self._frames = []
 
@@ -390,8 +356,9 @@ class MicrophoneCapture:
             duration_seconds=duration,
         )
 
+
+    # DISCARDS ANY BUFFERED AUDIO AND CLOSES THE STREAM (ABORT).
     def cancel(self):
-        """Discards any buffered audio and closes the stream (abort)."""
         with self._lock:
             self._recording = False
             self._frames = []
@@ -407,18 +374,19 @@ class MicrophoneCapture:
             except Exception:
                 pass
 
+
+    # ALIAS FOR CANCEL FOR SYMMETRY WITH OTHER RESOURCES.
     def close(self):
-        """Alias for :meth:`cancel` for symmetry with other resources."""
         self.cancel()
 
-    # --- encoding ----------------------------------------------------------
 
+    # RESAMPLES AUDIO TO THE TARGET RATE (ANTI-ALIASED DOWNSAMPLING).
     def _resample(self, audio: np.ndarray) -> np.ndarray:
-        """Resamples ``audio`` to the target rate (anti-aliased downsampling)."""
         return resample_audio(audio, self._capture_rate, self.sample_rate_hz)
 
+
+    # CONVERTS FLOAT MONO AUDIO TO A 16-BIT PCM WAV BYTE STRING.
     def _encode_wav(self, audio: np.ndarray) -> bytes:
-        """Converts float mono audio to a 16-bit PCM WAV byte string."""
         audio = self._resample(audio)
         audio = normalize_audio(audio)
         pcm = np.clip(audio, -1.0, 1.0)

@@ -26,8 +26,8 @@ from ..asr_constants import (
 class AsrViewMixin:
     """DearPyGui render helpers that apply controller state to UI items."""
 
+    # UPDATES THE WORD-WRAPPED TRANSLATION OUTPUT PANE AND TOGGLES THE PLACEHOLDER.
     def set_translation_text(self, text: str):
-        """Updates the word-wrapped translation output pane and toggles placeholder."""
         clean = text or ""
         has_text = len(clean.strip()) > 0
         if dpg.does_item_exist("asr_translation_view"):
@@ -48,8 +48,9 @@ class AsrViewMixin:
             else:
                 dpg.show_item("asr_right_dot_wrap")
 
+
+    # UPDATES PLACEHOLDER/CLEAR-BUTTON VISIBILITY AND CHARACTER COUNTER.
     def _sync_input_state(self, text: str):
-        """Updates placeholder/clear-button visibility and character counter."""
         has_text = len(text) > 0
         if dpg.does_item_exist("asr_left_placeholder"):
             if has_text:
@@ -63,15 +64,16 @@ class AsrViewMixin:
                 dpg.hide_item("btn_asr_clear")
         self._render_counter(len(text))
 
-    # --- UI rendering helpers ----------------------------------------------
 
+    # RETURNS THE LEFT-PANE CONTROL GEOMETRY IN CAPSULE-LOCAL COORDINATES, OR NONE.
     def _asr_control_geom(self):
-        """Returns the left-pane control geometry in capsule-local coordinates, or None."""
         metrics = getattr(self, "_metrics", None)
         if not metrics:
             return None
         return self._compute_left_controls_geom(metrics["left_w"], metrics["pane_h"])
 
+
+    # RETURNS THE SWITCH KNOB CENTER POSITIONS FOR THE ON/OFF STATES.
     def _asr_switch_geom(self):
         cg = self._asr_control_geom()
         if cg is None:
@@ -85,6 +87,8 @@ class AsrViewMixin:
             "cy": sw_y + sw_h / 2.0,
         }
 
+
+    # RENDERS THE CAPSULE SWITCH TRACK AND THUMB FOR THE CURRENT ON/OFF STATE.
     def _render_switch(self):
         if not dpg.does_item_exist("asr_sw_track"):
             return
@@ -100,6 +104,8 @@ class AsrViewMixin:
             dpg.configure_item("asr_sw_thumb", center=(geom["cx_off"], geom["cy"]))
             dpg.configure_item("asr_sw_thumb_shadow", center=(geom["cx_off"], geom["cy"] + self.s(0.6)))
 
+
+    # RENDERS THE MIC HALO COLOR BASED ON THE CURRENT RECORDING STATE.
     def _render_mic_state(self):
         if not dpg.does_item_exist("asr_mic_halo"):
             return
@@ -115,21 +121,29 @@ class AsrViewMixin:
             halo = _HALO_IDLE
         dpg.configure_item("asr_mic_halo", fill=halo, color=halo)
 
+
+    # RENDERS THE SOURCE AND TARGET LANGUAGE BUTTON LABELS.
     def _render_language_buttons(self):
         if dpg.does_item_exist("btn_asr_source_lang"):
             dpg.configure_item("btn_asr_source_lang", label=language_name(self._lang_source))
         if dpg.does_item_exist("btn_asr_target_lang"):
             dpg.configure_item("btn_asr_target_lang", label=language_name(self._lang_target))
 
+
+    # RENDERS THE CHARACTER COUNTER (CURRENT / MAX).
     def _render_counter(self, char_count: int):
         if dpg.does_item_exist("asr_char_counter"):
             max_chars = self._asr_service.config.max_transcript_chars
             dpg.set_value("asr_char_counter", f"{char_count} / {max_chars}")
 
+
+    # RENDERS THE LATENCY READOUT IN THE FOOTER.
     def _render_latency(self, elapsed_ms: int):
         if dpg.does_item_exist("asr_footer_latency"):
             dpg.set_value("asr_footer_latency", f"Latency: {elapsed_ms} ms")
 
+
+    # SETS THE FOOTER STATUS TEXT AND COLOR.
     def _set_footer_status(self, text: str, color):
         if dpg.does_item_exist("asr_footer_stream"):
             dpg.set_value("asr_footer_stream", text)

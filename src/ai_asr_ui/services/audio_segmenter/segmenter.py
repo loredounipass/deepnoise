@@ -16,6 +16,7 @@ from .dsp import downmix_to_mono, normalize_audio, resample_audio
 class AudioSegmenter:
     """Segments a live float32 mono stream into int16/16 kHz utterance chunks."""
 
+    # INITIALIZE THE SEGMENTER WITH RATES, VAD THRESHOLDS AND CALLBACKS.
     def __init__(
         self,
         capture_rate: int,
@@ -68,18 +69,14 @@ class AudioSegmenter:
         self.min_speech_seconds = max(0.0, float(min_speech_seconds))
         self.on_chunk = on_chunk
 
-        # Continuous DC-blocker state (one-pole high-pass, per stream).
         self._dc_x1 = 0.0
         self._dc_y1 = 0.0
         self._dc_initialized = False
 
-        # Rolling buffer (strictly-new-audio carves; cleared on every send).
         self._buffer: List[np.ndarray] = []
         self._buffered_samples = 0
-        # Sample-clock state: deterministic in audio time, not wall time.
         self._elapsed = 0.0
         self._chunk_start_elapsed = 0.0
-        # VAD state.
         self._voice_active = False
         self._chunk_has_voice = False
         self._silence_run_ms = 0.0
@@ -89,11 +86,9 @@ class AudioSegmenter:
         self._prev_active_rms: Optional[float] = None
         self._utterance_dynamic = False
         self._utterance_start_elapsed = 0.0
-        # Heartbeat waiting briefly for a word-gap to cut on.
         self._heartbeat_pending = False
         self._heartbeat_deadline = 0.0
 
-        # Diagnostics.
         self.chunks_emitted = 0
         self.chunks_discarded = 0
         self.blocks_fed = 0
@@ -101,10 +96,9 @@ class AudioSegmenter:
 
         self._seed_initial_floor()
 
-    # -- lifecycle ----------------------------------------------------------
 
+    # CLEARS ALL BUFFERED STATE (CALL BETWEEN SESSIONS).
     def reset(self) -> None:
-        """Clears all buffered state (call between sessions)."""
         self._reset_buffer(keep_voice=False, now=0.0)
         self._noise_window.clear()
         self._noise_floor = 0.0
@@ -115,25 +109,19 @@ class AudioSegmenter:
         self._dc_initialized = False
         self._seed_initial_floor()
 
-    def _seed_initial_floor(self) -> None:
-        """Seeds the noise window with ambient level measured during warm idle.
 
-        Without this, a steady fan/AC starting together with the recording is
-        initially classified as voice until the stationarity gate closes it.
-        With a warm-capture ambient estimate, speech starting at the exact
-        first sample is still detected relative to that ambient floor.
-        """
+    # SEEDS THE NOISE WINDOW WITH AMBIENT LEVEL MEASURED DURING WARM IDLE.
+    def _seed_initial_floor(self) -> None:
         floor = self._initial_floor
         if floor <= 0.0:
             return
         self._noise_floor = floor
-        # Timestamp 0 entries age out over ``noise_window_s`` while real blocks
-        # stream in; 20 entries make the 10th percentile robust.
         for _ in range(20):
             self._noise_window.append((0.0, floor))
 
+
+    # CONSUMES ONE FLOAT32 MONO BLOCK; FAST AND NEVER RAISES UPWARD.
     def feed(self, block: np.ndarray) -> None:
-        """Consumes one float32 mono block; fast and never raises upward."""
         if block is None or self.capture_rate <= 0:
             return
         try:
@@ -149,10 +137,6 @@ class AudioSegmenter:
         if block.size == 0:
             return
 
-        # Continuous DC blocker: removes mic bias / DC offsets without the
-        # block-boundary discontinuities of per-block mean removal. The state
-        # is seeded to the first incoming sample so a constant DC stream yields
-        # exact zeros from the very first block.
         centered = self._remove_dc(block)
         rms = float(np.sqrt(np.mean(np.square(centered, dtype=np.float64))))
         dur = block.size / float(self.capture_rate)
@@ -191,15 +175,12 @@ class AudioSegmenter:
         if not self._chunk_has_voice:
             self._trim_pre_roll()
 
-        # Advance the adaptive floor window with every block (including voice):
-        # the 10th percentile over ~3 s stays near ambient even during speech.
         self._noise_window.append((now, rms))
         self._trim_noise_window(now)
 
         if self._voice_active:
             self._track_stationarity(now, rms)
             if not self._voice_active:
-                # Stationarity detector closed a flat noise/tone signal.
                 return
 
         if self._buffered_samples <= 0:
@@ -215,11 +196,6 @@ class AudioSegmenter:
 
         interval_end = self._chunk_start_elapsed + self.chunk_interval_s
         if not self._heartbeat_pending and self._chunk_has_voice:
-            # Start listening for a word gap slightly BEFORE the interval
-            # deadline: cut at a quiet dip in the final lookahead window, or
-            # at the deadline itself if speech is continuous. This keeps the
-            # heartbeat latency bounded (never longer than the interval) while
-            # still avoiding cuts in the middle of a word.
             if now >= interval_end - self.chunk_lookahead_s:
                 self._heartbeat_pending = True
                 self._heartbeat_deadline = interval_end
@@ -231,28 +207,25 @@ class AudioSegmenter:
             self._heartbeat_deadline = 0.0
             return
         if self._is_quiet_cut_block(rms, floor) and len(self._buffer) >= 2:
-            # Cut immediately before this quiet block and carry it into the
-            # next chunk so its time base and pre-roll stay contiguous.
             carry = self._buffer[-1]
             self._buffer = self._buffer[:-1]
             self._buffered_samples -= int(carry.size)
             self._flush_chunk(heartbeat=True, now=now, carry=carry)
         elif now >= self._heartbeat_deadline:
-            # Continuous sound with no dip within the lookahead window.
             self._flush_chunk(heartbeat=True, now=now)
 
+
+    # EMITS THE BUFFERED TAIL IF IT CONTAINS VOICE, THEN RESETS.
     def flush(self) -> None:
-        """Emits the buffered tail if it contains voice, then resets."""
         now = self._elapsed
         if self._chunk_has_voice and self._buffered_samples > 0:
             self._flush_chunk(heartbeat=False, now=now)
         else:
             self._reset_buffer(keep_voice=False, now=now)
 
-    # -- signal helpers -----------------------------------------------------
 
+    # ONE-POLE DC BLOCKER WITH CONTINUOUS STATE ACROSS BLOCKS.
     def _remove_dc(self, block: np.ndarray) -> np.ndarray:
-        """One-pole DC blocker with continuous state across blocks."""
         x = np.asarray(block, dtype=np.float64)
         if not self._dc_initialized:
             self._dc_x1 = float(x[0]) if x.size else 0.0
@@ -272,13 +245,15 @@ class AudioSegmenter:
         self._dc_y1 = prev_y
         return out.astype(np.float32)
 
-    # -- VAD helpers --------------------------------------------------------
 
+    # DROPS NOISE-WINDOW ENTRIES OLDER THAN THE WINDOW CUTOFF.
     def _trim_noise_window(self, now: float) -> None:
         cutoff = now - self.noise_window_s
         while self._noise_window and self._noise_window[0][0] < cutoff:
             self._noise_window.popleft()
 
+
+    # COMPUTES THE NOISE FLOOR FROM THE ROLLING WINDOW (10TH PERCENTILE).
     def _compute_floor_from_window(self) -> float:
         if not self._noise_window:
             return 0.0
@@ -294,12 +269,16 @@ class AudioSegmenter:
         self._noise_floor = floor
         return floor
 
+
+    # RETURNS THE CURRENT NOISE FLOOR, TRIMMING THE WINDOW FIRST.
     def _current_floor(self, now: float) -> float:
         self._trim_noise_window(now)
         if not self._noise_window:
             return self._noise_floor
         return self._compute_floor_from_window()
 
+
+    # RETURNS THE (ONSET, RELEASE) VAD THRESHOLDS FOR A GIVEN FLOOR.
     def _thresholds(self, floor: float) -> Tuple[float, float]:
         onset = floor * self.noise_mult
         release = floor * self.release_mult
@@ -313,23 +292,19 @@ class AudioSegmenter:
             release = self.threshold_ceiling
         return onset, release
 
+
+    # TRIMS THE BUFFER TO THE PRE-ROLL WINDOW WHEN NOT YET ON VOICE.
     def _trim_pre_roll(self) -> None:
         max_pre = max(1, int(self.pre_roll_s * self.capture_rate))
         while self._buffered_samples > max_pre and len(self._buffer) > 1:
             old = self._buffer.pop(0)
             removed = int(old.size)
             self._buffered_samples -= removed
-            # Track the audio-time start of the retained buffer so a long
-            # silence lead-in never makes the first heartbeat fire on the very
-            # first voice block (TTS/speech could then be split after 20 ms).
             self._chunk_start_elapsed += removed / float(self.capture_rate)
 
+
+    # CLOSES THE GATE ON A LONG, FLAT SIGNAL (STEADY NOISE/TONE).
     def _track_stationarity(self, now: float, rms: float) -> None:
-        """Closes the gate on a long, flat signal (steady noise/tone)."""
-        # Skip the first active-block comparison: the one-pole DC blocker's
-        # cold-start settling can inflate the very first block's RMS by ~1.5x,
-        # which would otherwise mark pure steady noise as "dynamic" and emit
-        # one spurious chunk at the stationarity gate.
         if (
             self._prev_active_rms is not None
             and self._prev_active_rms > 1e-12
@@ -361,7 +336,6 @@ class AudioSegmenter:
         if cv > self.stationary_cv:
             return
 
-        # Long flat signal: treat its level as the noise floor.
         floor = float(np.median(vals))
         had_dynamic = self._utterance_dynamic
         self._noise_floor = floor
@@ -370,15 +344,14 @@ class AudioSegmenter:
             self._noise_window.append((now - i * 0.02, floor))
         self._active_rms.clear()
         if had_dynamic and self._chunk_has_voice and self._buffered_samples > 0:
-            # Preserve earlier modulated speech that shares this buffer.
             self._flush_chunk(heartbeat=False, now=now)
             return
-        # Pure flat signal: drop the buffer instead of shipping noise.
         self.chunks_discarded += 1
         self._reset_buffer(keep_voice=False, now=now)
 
+
+    # RETURNS TRUE WHEN THIS BLOCK IS A LOW-ENERGY DIP SUITABLE FOR A CUT.
     def _is_quiet_cut_block(self, rms: float, floor: float) -> bool:
-        """True when this block is a low-energy dip suitable for a chunk cut."""
         vals = [r for _, r in self._active_rms if r > 0.0]
         if len(vals) >= 3:
             ref = float(np.percentile(np.asarray(vals), 75))
@@ -386,19 +359,12 @@ class AudioSegmenter:
             ref = max(vals)
         else:
             ref = 0.0
-        # A dip is judged relative to recent speech level and above the room
-        # floor: normal pauses between words drop below ~8% of speech RMS.
         threshold = max(float(floor) * 1.2, self.abs_min_rms * 0.5, ref * 0.08)
         return rms <= threshold
 
-    def _trim_chunk_silence(self, audio: np.ndarray) -> np.ndarray:
-        """Trims leading/trailing non-speech and rejects transient-only chunks.
 
-        Whisper hallucinates stock phrases and repeating loops when fed chunks
-        with long silent/noisy tails.  Energy frames at 10 ms locate the first
-        and last speech-like frame; a small guard pad keeps soft onsets/decays
-        intact.  Returns an empty array when there is no sustained speech.
-        """
+    # TRIMS LEADING/TRAILING NON-SPEECH AND REJECTS TRANSIENT-ONLY CHUNKS.
+    def _trim_chunk_silence(self, audio: np.ndarray) -> np.ndarray:
         if audio.size == 0 or self.capture_rate <= 0:
             return np.zeros(0, dtype=np.float32)
         frame = max(1, int(round(self.capture_rate * 0.01)))
@@ -417,9 +383,6 @@ class AudioSegmenter:
             return np.zeros(0, dtype=np.float32)
         first = int(np.argmax(active))
         last = int(len(active) - 1 - np.argmax(active[::-1]))
-        # Require one sustained contiguous active run, not just total active
-        # frames: brief clicks (whose DC-blocker tail lasts ~50 ms each) must
-        # not add up to "sustained speech" across a long silence.
         run = 0
         longest = 0
         for flag in active:
@@ -441,8 +404,8 @@ class AudioSegmenter:
             return np.zeros(0, dtype=np.float32)
         return np.asarray(audio[start:end], dtype=np.float32)
 
-    # -- chunk emission -----------------------------------------------------
 
+    # EMITS A CHUNK (HEARTBEAT OR PAUSE), OPTIONAL CARRY, THEN RESETS.
     def _flush_chunk(
         self,
         heartbeat: bool,
@@ -490,9 +453,10 @@ class AudioSegmenter:
             else:
                 self.chunks_emitted += 1
         except Exception:
-            # Never let a callback error abort the audio stream.
             self.chunks_discarded += 1
 
+
+    # RESETS THE BUFFER, OPTIONALLY KEEPING VOICE STATE FOR HEARTBEATS.
     def _reset_buffer(self, keep_voice: bool, now: float) -> None:
         self._buffer = []
         self._buffered_samples = 0
@@ -500,8 +464,6 @@ class AudioSegmenter:
         self._heartbeat_pending = False
         self._heartbeat_deadline = 0.0
         if keep_voice:
-            # Heartbeat mid-utterance: stay active, require fresh voice blocks
-            # before emitting again (no silence-only chunks).
             self._chunk_has_voice = False
             return
         self._voice_active = False
@@ -511,6 +473,8 @@ class AudioSegmenter:
         self._prev_active_rms = None
         self._utterance_dynamic = False
 
+
+    # RESAMPLES, NORMALIZES AND ENCODES AUDIO TO INT16 PCM BYTES.
     def _to_pcm16(self, audio: np.ndarray) -> bytes:
         audio = resample_audio(audio, self.capture_rate, self.target_rate)
         audio = normalize_audio(audio, target_rms=self.target_rms, max_gain=self.max_gain)

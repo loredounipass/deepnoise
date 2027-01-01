@@ -12,26 +12,17 @@ import dearpygui.dearpygui as dpg
 class LayoutRelayoutMixin:
     """Live resize reflow and measured text alignment."""
 
+    # REFLOWS ALL CONTAINERS, GRADIENT SURFACES, CONTROLS, AND ALIGNMENTS ON RESIZE.
     def _relayout(self, vp_w: int, vp_h: int, finalize: bool = True):
-        """Reflows all containers, gradient surfaces, controls, and alignments on viewport resize.
-
-        ``finalize=False`` runs only the cheap container reflow (so an active
-        resize drag grows the window smoothly without per-frame lag) and skips
-        the expensive transcript re-wrap / control re-render; the caller runs a
-        ``finalize=True`` pass once the drag settles to snap text back into
-        place. Defaults to a full relayout for every other caller.
-        """
         m = self._compute_layout_metrics(vp_w, vp_h)
         self._metrics = m
         self._last_vp_size = (vp_w, vp_h)
 
         inner_w = m["inner_w"]
 
-        # Bezel & outer shell
         dpg.configure_item("asr_bezel_img", width=vp_w, height=vp_h)
         dpg.configure_item("asr_inner_shell", pos=[m["bezel_pad"], m["bezel_pad"]], width=m["shell_w"], height=m["shell_h"])
 
-        # Title bar
         th = m["title_h"]
         tp = self._compute_title_positions(m)
         dpg.configure_item("asr_title_bar", pos=[1, m["y_title"]], width=inner_w, height=th)
@@ -42,11 +33,9 @@ class LayoutRelayoutMixin:
         dpg.set_item_pos("btn_asr_history", [tp["x_history"], tp["btn_y"]])
         dpg.set_item_pos("asr_ready_pill_wrap", [tp["pill_x"], tp["pill_y"]])
 
-        # Horizontal dividers
         for div_tag, y_div in (("asr_div_1", m["y_div1"]), ("asr_div_2", m["y_div2"]), ("asr_div_3", m["y_div3"])):
             dpg.configure_item(div_tag, pos=[1, y_div], width=inner_w, height=1)
 
-        # Language bar
         lh = m["lang_h"]
         lp = self._compute_lang_positions(m)
         dpg.configure_item("asr_lang_bar", pos=[1, m["y_lang"]], width=inner_w, height=lh)
@@ -55,7 +44,6 @@ class LayoutRelayoutMixin:
         dpg.set_item_pos("btn_asr_swap_lang", [lp["swap_x"], lp["swap_y"]])
         dpg.configure_item("btn_asr_target_lang", pos=[lp["right_sel_x"], lp["sel_y"]], width=lp["right_sel_w"], height=lp["sel_h"])
 
-        # Dual panes
         left_w = m["left_w"]
         right_w = m["right_w"]
         pane_h = m["pane_h"]
@@ -93,12 +81,10 @@ class LayoutRelayoutMixin:
         dpg.configure_item("asr_right_scroll", pos=[self.s(16), self.s(14)], width=right_box_w, height=right_box_h)
         dpg.configure_item("asr_translation_view", wrap=right_wrap_w)
 
-        # Footer
         fh = m["footer_h"]
         dpg.configure_item("asr_footer_bar", pos=[1, m["y_footer"]], width=inner_w, height=fh)
         dpg.configure_item("asr_footer_bg", width=inner_w, height=fh)
 
-        # History overlay & drawer
         hg = self._compute_history_geom(m)
         dw, dh, hh = hg["drawer_w"], hg["drawer_h"], hg["hdr_h"]
         dpg.configure_item("asr_history_backdrop", width=inner_w, height=dh)
@@ -119,8 +105,9 @@ class LayoutRelayoutMixin:
         self._alignment_settled = False
         self._sync_exact_text_alignments()
 
+
+    # USES MEASURED DEARPYGUI FONT SIZES TO CENTER/ALIGN TEXT ELEMENTS PRECISELY.
     def _sync_exact_text_alignments(self):
-        """Uses measured DearPyGui font sizes to center/align text elements precisely."""
         if self._alignment_settled:
             return
         m = self._metrics
@@ -133,7 +120,6 @@ class LayoutRelayoutMixin:
         left_w = m["left_w"]
         right_w = m["right_w"]
 
-        # 1. Center "Or use voice mode" in upper left pane
         dpg.set_item_pos(
             "asr_left_placeholder",
             [
@@ -142,7 +128,6 @@ class LayoutRelayoutMixin:
             ],
         )
 
-        # 2. Right-align "0 / 8000"
         ts_cnt = dpg.get_text_size("0 / 8000", font=self.font_label) if self.font_label else [50, 12]
         dpg.set_item_pos(
             "asr_char_counter",
@@ -152,7 +137,6 @@ class LayoutRelayoutMixin:
             ],
         )
 
-        # 3. Center "Interpreter AI agent alwa" + dot in right pane
         ts_right = (
             dpg.get_text_size("Interpreter AI agent alwa", font=self.font_body_lg)
             if self.font_body_lg
@@ -169,7 +153,6 @@ class LayoutRelayoutMixin:
         dot_cy = text_y + ts_right[1] * 0.56
         dpg.set_item_pos("asr_right_dot_wrap", [int(round(dot_cx - dot_box * 0.5)), int(round(dot_cy - dot_box * 0.5))])
 
-        # 4. Align title bar "deepnoise asr" and "ASR Ready" pill text
         tp = self._compute_title_positions(m)
         ts_title = dpg.get_text_size("deepnoise asr", font=self.font_title) if self.font_title else [95, 14]
         dpg.set_item_pos(
@@ -182,7 +165,6 @@ class LayoutRelayoutMixin:
             [self.s(18), int(round((tp["pill_h"] - ts_ready[1]) * 0.5))],
         )
 
-        # 5. Align footer divider, Stream: Encrypted, and Latency: 42 ms
         fh = m["footer_h"]
         ts_core = dpg.get_text_size("DeepNoise ASR Core • 16kHz PCM", font=self.font_label) if self.font_label else [180, 12]
         ts_lat = dpg.get_text_size("Latency: 42 ms", font=self.font_label) if self.font_label else [85, 12]
@@ -195,7 +177,6 @@ class LayoutRelayoutMixin:
         dpg.set_item_pos("asr_footer_stream", [sep_x + self.s(12), txt_y])
         dpg.set_item_pos("asr_footer_latency", [int(round(m["inner_w"] - self.s(16) - ts_lat[0])), txt_y])
 
-        # 6. Align History drawer header title & empty-state text
         hg = self._compute_history_geom(m)
         ts_ht = dpg.get_text_size("History", font=self.font_title) if self.font_title else [50, 14]
         dpg.set_item_pos("asr_history_title", [self.s(38), int(round((hg["hdr_h"] - ts_ht[1]) * 0.5))])

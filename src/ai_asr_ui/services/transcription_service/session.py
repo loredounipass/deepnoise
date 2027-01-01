@@ -24,6 +24,7 @@ class _StreamSession:
         "sanitizer",
     )
 
+    # INITIALIZE THE SESSION STATE WITH STREAM, SEGMENTER AND LANGUAGE.
     def __init__(self, stream, segmenter, language: str):
         self.stream = stream
         self.segmenter = segmenter
@@ -32,5 +33,4 @@ class _StreamSession:
         self.thread: Optional[threading.Thread] = None
         self.stop_requested_at: Optional[float] = None
         self.error_notified = False
-        # Per-session cross-chunk hallucination-loop guard.
         self.sanitizer = StreamTranscriptSanitizer()

@@ -13,17 +13,21 @@ from ..textutils.text_wrap import (
     raw_to_wrapped_index,
     wrapped_index_to_line_col,
     wrapped_line_bounds,
+    x_to_column,
 )
 
 
 class _EditorCaretMixin:
     """Caret / selection / rendering methods (mixed into AsrEditorMixin)."""
 
+    # RETURNS THE (LOW, HIGH) RAW INDICES OF THE CURRENT SELECTION.
     def _selection_range(self):
         lo = min(self._caret_raw, self._sel_anchor_raw)
         hi = max(self._caret_raw, self._sel_anchor_raw)
         return lo, hi
 
+
+    # REPLACES THE TEXT BETWEEN START AND END WITH THE REPLACEMENT STRING.
     def _replace_range(self, start: int, end: int, replacement: str):
         raw = self._transcript_raw_text
         max_chars = self._asr_service.config.max_transcript_chars
@@ -33,10 +37,14 @@ class _EditorCaretMixin:
         new_caret = start + len(clipped)
         self._set_transcript_raw(new_raw, caret_raw=new_caret, scroll_to_caret=True)
 
+
+    # INSERTS TEXT AT THE CARET, REPLACING ANY SELECTION.
     def _insert_text_at_caret(self, text_in: str):
         lo, hi = self._selection_range()
         self._replace_range(lo, hi, text_in)
 
+
+    # MOVES THE CARET TO A NEW RAW POSITION, OPTIONALLY EXTENDING SELECTION.
     def _move_caret(self, new_raw_pos: int, extend: bool = False):
         clamped = max(0, min(new_raw_pos, len(self._transcript_raw_text)))
         self._caret_raw = clamped
@@ -45,6 +53,8 @@ class _EditorCaretMixin:
         self._blink_epoch = time.perf_counter()
         self._ensure_caret_visible()
 
+
+    # MOVES THE CARET UP OR DOWN BY A NUMBER OF LINES.
     def _move_caret_vertical(self, delta_lines: int, extend: bool = False):
         wrapped = self._transcript_wrapped_text
         bounds = wrapped_line_bounds(wrapped)
@@ -60,6 +70,8 @@ class _EditorCaretMixin:
         target_w = bounds[target_li][0] + tgt_col
         self._move_caret(self._transcript_wrap_map[target_w], extend=extend)
 
+
+    # SCROLLS THE VIEWPORT SO THE CARET IS VISIBLE.
     def _ensure_caret_visible(self):
         if not getattr(self, "_dpg_context_ready", False):
             return
@@ -84,23 +96,9 @@ class _EditorCaretMixin:
         elif bot_y > cur_scroll + scroll_h:
             dpg.set_y_scroll("asr_left_scroll", min(max_scroll, bot_y - scroll_h))
 
+
+    # RETURNS THE SCREEN-SPACE CLIP RECTANGLE OF THE EDITOR VIEWPORT.
     def _editor_scroll_rect(self):
-        """Returns ``(x0, y0, width, height)`` of the ``asr_left_scroll`` viewport in screen pixels.
-
-        This is the clip region used to hide the caret/selection when they fall
-        outside the visible transcript area. It is anchored to the *real* rendered
-        geometry rather than a hardcoded layout formula: the previous formula sat
-        1px to the right of the actual text origin, so the caret resting at column
-        0 (empty box / start of a line) was culled and only became visible after
-        typing a character.
-
-        DearPyGui only exposes ``rect_min``/``rect_max`` for text & draw items, not
-        for windows, so the viewport origin is recovered from the transcript text's
-        own absolute rect plus the current vertical scroll (the text scrolls inside
-        a fixed window). There is no horizontal scrolling (the text is wrapped), so
-        the text's left edge is the viewport's left edge. The layout formula is kept
-        only as a fallback for the first frames before anything is rendered.
-        """
         if dpg.does_item_exist("asr_left_scroll") and dpg.does_item_exist("asr_transcript_view"):
             try:
                 text_min = dpg.get_item_rect_min("asr_transcript_view")
@@ -122,6 +120,8 @@ class _EditorCaretMixin:
         h = float(max(self.s(40), cg["div_y"] - self.s(28)))
         return x0, y0, w, h
 
+
+    # RENDERS THE SELECTION HIGHLIGHTS AND THE BLINKING CARET.
     def _render_editor_caret_and_selection(self):
         if not getattr(self, "_dpg_context_ready", False):
             return
@@ -149,7 +149,6 @@ class _EditorCaretMixin:
         wrapped = self._transcript_wrapped_text
         bounds = wrapped_line_bounds(wrapped)
 
-        # 1. Selection highlight rects
         lo_raw, hi_raw = self._selection_range()
         if lo_raw < hi_raw:
             w_lo = raw_to_wrapped_index(lo_raw, self._transcript_wrap_map)
@@ -163,7 +162,6 @@ class _EditorCaretMixin:
                     s_col = max(0, w_lo - ls)
                     e_col = min(le - ls, w_hi - ls)
                     if e_col <= s_col and li < len(bounds) - 1 and w_hi > le:
-                        # Highlight trailing newline space on wrapped/newline break
                         e_x_extra = self.s(5)
                     else:
                         e_x_extra = 0
@@ -186,7 +184,6 @@ class _EditorCaretMixin:
         else:
             self._clear_selection_rects()
 
-        # 2. Blinking caret
         blink_on = ((time.perf_counter() - self._blink_epoch) % 1.06) < 0.53
         if not blink_on:
             dpg.configure_item("asr_caret_line", show=False)
@@ -208,6 +205,8 @@ class _EditorCaretMixin:
             show=True,
         )
 
+
+    # DELETES ALL SELECTION HIGHLIGHT RECTANGLES FROM THE DRAW LAYER.
     def _clear_selection_rects(self):
         if self._last_sel_signature is None and not dpg.does_item_exist("asr_sel_layer"):
             return

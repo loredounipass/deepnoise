@@ -52,6 +52,7 @@ from .whisper_client import WhisperAsrClient
 class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
     """Drop-in stream client backed by ordered parallel HTTP ``/asr`` uploads."""
 
+    # INITIALIZE THE CLIENT WITH CONFIG, ASR CLIENT AND OPTIONAL PROBE/CLOCK.
     def __init__(
         self,
         config: Optional[AsrServiceConfig] = None,
@@ -62,9 +63,6 @@ class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
     ):
         self.config = config or DEFAULT_ASR_CONFIG
         self._client = asr_client or WhisperAsrClient(config=self.config)
-        # True when this client constructed the ASR client itself: close() then
-        # also releases its pooled keep-alive connections (a caller-provided
-        # client stays open - it is typically shared across sessions).
         self._owns_client = asr_client is None
         self._language = "auto"
         self._cv = threading.Condition(threading.Lock())
@@ -77,9 +75,6 @@ class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
         self._next_batch_seq = 0
         self._next_emit_seq = 0
         self._sanitizer = StreamTranscriptSanitizer()
-        # Adaptive retry backoff (exponential + jitter + overload amplification).
-        # Shared across this session's workers so a struggling backend makes
-        # every worker back off harder, out of phase.
         self._backoff = BackoffPolicy(
             base_s=float(getattr(self.config, "retry_base_delay_s", 1.0)),
             cap_s=float(getattr(self.config, "retry_max_delay_s", 15.0)),
@@ -87,26 +82,18 @@ class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
                 getattr(self.config, "retry_max_amplification", 4.0)
             ),
         )
-        # Backend-pressure memory for adaptive worker concurrency. Deliberately
-        # NOT reset by connect(): the backend's speed is a property of the
-        # server, so a session that learned "slow" throttles the next one too
-        # (same rationale as WhisperAsrClient's shared latency tracker).
         self._pressure = LatencyTracker(
             alpha=float(getattr(self.config, "request_latency_alpha", 0.3))
         )
         self._desired_workers = max(
             1, int(getattr(self.config, "stream_http_max_workers", 4))
         )
-        # Circuit breaker: pauses dispatch (never drops queued chunks) while the
-        # backend looks down, probing GET /health to resume. The health probe
-        # and the clock are injectable for deterministic tests.
         if health_probe is not None:
             self._breaker_health = health_probe
         else:
             def breaker_health() -> bool:
                 probe = getattr(self._client, "health", None)
                 if not callable(probe):
-                    # No health endpoint available: never block dispatch.
                     return True
                 try:
                     return bool(probe())
@@ -130,21 +117,17 @@ class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
         self._done_emitted = False
         self._had_error = False
 
-        # Diagnostics (parity with AsrStreamClient).
         self.dropped_chunks = 0
         self.segments_received = 0
         self.clean_finish = False
         self.last_error_code: Optional[str] = None
         self.last_error_message: Optional[str] = None
 
-    # -- lifecycle ----------------------------------------------------------
 
+    # STARTS A FRESH WORKER POOL FOR LANGUAGE (IDEMPOTENT RESET).
     def connect(self, language: str) -> None:
-        """Starts a fresh worker pool for ``language`` (idempotent reset)."""
         with self._cv:
             if self._workers or self._running:
-                # Detach any previous generation immediately; its daemon
-                # workers observe the generation mismatch and exit on return.
                 self._generation += 1
                 self._running = False
                 self._closing = True
@@ -190,26 +173,35 @@ class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
             for thread in self._workers:
                 thread.start()
 
+
+    # RETURNS TRUE WHEN THE CLIENT IS RUNNING AND NOT CLOSING.
     @property
     def is_connected(self) -> bool:
         with self._cv:
             return self._running and not self._closing
 
+
+    # RETURNS TRUE WHEN THE DONE EVENT HAS BEEN SET.
     @property
     def finished(self) -> bool:
         return self._done_seen.is_set()
 
+
+    # RETURNS TRUE WHEN STOP HAS BEEN REQUESTED.
     @property
     def stop_requested(self) -> bool:
         with self._cv:
             return self._stop_requested
 
+
+    # RETURNS THE NUMBER OF CHUNKS ACCEPTED BUT NOT YET RELEASED.
     @property
     def queued_chunks(self) -> int:
-        """Chunks accepted but not yet released (queued, in-flight or pending)."""
         with self._cv:
             return max(0, self._seq - self._emitted_chunks)
 
+
+    # RETURNS THE BYTES-PER-SECOND FOR THE CONFIGURED AUDIO FORMAT.
     @property
     def _bytes_per_second(self) -> int:
         return max(
@@ -219,10 +211,9 @@ class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
             * int(self.config.sample_width_bytes),
         )
 
-    # -- data plane ---------------------------------------------------------
 
+    # ACCEPTS ONE PCM16 CHUNK FOR TRANSCRIPTION (NEVER BLOCKS ON HTTP).
     def send_chunk(self, pcm_bytes: bytes) -> bool:
-        """Accepts one PCM16 chunk for transcription (never blocks on HTTP)."""
         if not pcm_bytes:
             return False
         with self._cv:
@@ -234,8 +225,9 @@ class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
             self._cv.notify()
             return True
 
+
+    # SIGNALS END-OF-CAPTURE; ALL QUEUED CHUNKS STILL FINISH AND EMIT.
     def request_stop(self) -> None:
-        """Signals end-of-capture; all queued chunks still finish and emit."""
         with self._cv:
             if self._stop_requested:
                 return
@@ -243,6 +235,8 @@ class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
             self._maybe_finish_locked()
             self._cv.notify_all()
 
+
+    # WAITS UNTIL THE SESSION IS DONE OR THE TIMEOUT ELAPSES.
     def wait_for_done(self, timeout: Optional[float] = None) -> bool:
         wait = (
             float(getattr(self.config, "stream_finalize_timeout_s", 900.0))
@@ -251,6 +245,8 @@ class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
         )
         return self._done_seen.wait(wait)
 
+
+    # RETURNS THE FINISH STATUS ("DONE"/"ERROR"/"DISCONNECTED").
     def finish_status(self) -> str:
         if self.clean_finish:
             return "done"
@@ -258,6 +254,8 @@ class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
             return "error"
         return "disconnected"
 
+
+    # POPS UP TO LIMIT PENDING EVENTS.
     def poll_events(self, limit: int = 32) -> List[Dict[str, Any]]:
         events: List[Dict[str, Any]] = []
         for _ in range(limit):
@@ -267,6 +265,8 @@ class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
                 break
         return events
 
+
+    # DISCARDS ALL PENDING EVENTS.
     def _drain_events(self) -> None:
         while True:
             try:
@@ -274,8 +274,9 @@ class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
             except queue.Empty:
                 break
 
+
+    # DETACHES WORKERS IMMEDIATELY; IN-FLIGHT DAEMON REQUESTS ARE ABANDONED.
     def close(self) -> None:
-        """Detaches workers immediately; in-flight daemon requests are abandoned."""
         with self._cv:
             self._generation += 1
             self._closing = True
@@ -286,10 +287,6 @@ class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
             self._done_seen.set()
             self._cv.notify_all()
             workers, self._workers = self._workers, []
-        # Workers blocked on the condition exit immediately; those inside an
-        # HTTP request are daemon threads and finish on their own later. Use a
-        # shared short deadline so close() stays non-blocking even with a hung
-        # backend / many sessions.
         deadline = time.monotonic() + 0.1
         for thread in workers:
             if not thread.is_alive() or thread is threading.current_thread():
@@ -299,16 +296,13 @@ class HttpChunkStreamClient(_StreamWorkersMixin, _StreamRequestMixin):
                 break
             thread.join(timeout=remaining)
         if self._owns_client:
-            # Release the pooled keep-alive sockets this client constructed.
-            # Abandoned daemon workers may still finish; late pool returns are
-            # closed immediately once the pool is marked closed.
             try:
                 self._client.close()
             except Exception:
                 pass
 
-    # -- ordered collector logic (runs under self._cv) ----------------------
 
+    # EMITS THE DONE EVENT WHEN ALL CHUNKS ARE FINISHED (LOCKED).
     def _maybe_finish_locked(self) -> None:
         if (
             self._stop_requested

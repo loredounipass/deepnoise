@@ -21,6 +21,7 @@ from .fifo import _PcmFifo
 class SystemAudioLoopback:
     """Captures the default Windows playback device via WASAPI loopback."""
 
+    # INITIALIZE THE LOOPBACK CAPTURER STATE.
     def __init__(self):
         self.rate = 48_000
         self._channels = 2
@@ -35,19 +36,19 @@ class SystemAudioLoopback:
         self.device_name = ""
         self.last_error: Optional[str] = None
 
-    # -- device discovery ---------------------------------------------------
 
+    # CANONICALIZES FRIENDLY NAMES FOR ROBUST DEFAULT-DEVICE MATCHING.
     @staticmethod
     def _normalize_device_name(name: str) -> str:
-        """Canonicalizes friendly names for robust default-device matching."""
         text = (name or "").lower()
         text = text.replace("[loopback]", " ")
         text = re.sub(r"[^0-9a-z]+", " ", text)
         return " ".join(text.split())
 
+
+    # SCORES HOW WELL A LOOPBACK ENDPOINT NAME MATCHES THE DEFAULT OUTPUT.
     @staticmethod
     def _name_match_score(default_norm: str, candidate_norm: str) -> float:
-        """Scores how well a loopback endpoint name matches the default output."""
         if not default_norm or not candidate_norm:
             return 0.0
         if candidate_norm == default_norm:
@@ -63,15 +64,14 @@ class SystemAudioLoopback:
         common = len(d_tokens & c_tokens)
         if common == 0:
             return 0.0
-        # Prioritize long distinctive tokens (e.g. "realtek", "headphones")
-        # over generic words such as "audio", "device", "output".
         generic = {"audio", "device", "output", "input", "speakers", "speaker"}
         distinctive = (d_tokens & c_tokens) - generic
         union = len(d_tokens | c_tokens)
         return 10.0 * (common / union) + 5.0 * (len(distinctive) / max(1, len(c_tokens)))
 
+
+    # LOCATES THE LOOPBACK ENDPOINT MATCHING THE DEFAULT WASAPI OUTPUT.
     def _find_loopback(self):
-        """Locates the loopback endpoint matching the default WASAPI output."""
         paWASAPI = self._pa_module.paWASAPI
         wasapi = self._pa.get_host_api_info_by_type(paWASAPI)
         default_out = wasapi.get("defaultOutputDevice", -1)
@@ -103,22 +103,22 @@ class SystemAudioLoopback:
                 best = (i, rate, ch, name)
                 best_score = score
             if score >= 100.0:
-                break  # exact match: no need to inspect further devices
+                break
         if best is None:
             raise CaptureError(
                 "No WASAPI loopback device found - cannot capture system audio."
             )
         return best
 
-    # -- lifecycle ----------------------------------------------------------
 
+    # STARTS THE LOOPBACK CAPTURE STREAM AND READER THREAD.
     def start(self) -> None:
         with self._lock:
             if self._running and self._stream is not None:
                 return
             try:
                 import pyaudiowpatch as pyaudio
-            except ImportError as err:  # pragma: no cover - dependency guard
+            except ImportError as err:
                 raise CaptureError(
                     "System-audio capture needs the 'pyaudiowpatch' package "
                     "(pip install pyaudiowpatch)."
@@ -155,6 +155,8 @@ class SystemAudioLoopback:
             )
             self._thread.start()
 
+
+    # READER THREAD: READS BLOCKS, DOWNMIXES TO MONO, PUSHES TO FIFO.
     def _read_loop(self) -> None:
         stream = self._stream
         ch = self._channels
@@ -181,13 +183,9 @@ class SystemAudioLoopback:
         finally:
             self._running = False
 
+
+    # STOPS THE READER, CLOSES THE STREAM AND TERMINATES PYAUDIO SAFELY.
     def stop(self) -> None:
-        """Stops the reader, closes the stream and terminates PyAudio safely."""
-        # Teardown order matters: closing while the reader thread is blocked in
-        # read() can cause a native access violation. stop_stream() unblocks
-        # read() -> join -> close -> terminate. Serialized under the lock so
-        # concurrent/idempotent stop() calls cannot terminate PyAudio twice or
-        # race another caller's stream teardown.
         with self._lock:
             self._running = False
             thread = self._thread
@@ -209,6 +207,8 @@ class SystemAudioLoopback:
             self._terminate()
             self.fifo.clear()
 
+
+    # TERMINATES THE PYAUDIO INSTANCE SAFELY.
     def _terminate(self) -> None:
         pa = self._pa
         self._pa = None
@@ -218,6 +218,8 @@ class SystemAudioLoopback:
             except Exception:
                 pass
 
+
+    # RETURNS TRUE WHILE THE LOOPBACK READER IS RUNNING.
     @property
     def is_running(self) -> bool:
         return self._running

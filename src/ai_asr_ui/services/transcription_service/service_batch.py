@@ -20,12 +20,8 @@ from .events import EVENT_ERROR, EVENT_TRANSCRIPT
 class _BatchTranscriptionMixin:
     """Batch upload / retry methods (mixed into TranscriptionService)."""
 
+    # SLEEPS UP TO SECONDS IN SMALL STEPS; RETURNS TRUE IF SHUTDOWN INTERVENED.
     def _wait_batch_backoff(self, seconds: float) -> bool:
-        """Sleeps up to ``seconds`` in small steps.
-
-        Returns ``True`` if shutdown intervened (so the caller can abandon the
-        retry instead of holding a worker thread through a long backoff).
-        """
         deadline = time.monotonic() + max(0.0, seconds)
         while time.monotonic() < deadline:
             if self._is_shutting_down():
@@ -33,15 +29,11 @@ class _BatchTranscriptionMixin:
             time.sleep(min(0.25, max(0.0, deadline - time.monotonic())))
         return self._is_shutting_down()
 
+
+    # UPLOADS A BATCH CHUNK, RETRYING TRANSIENT FAILURES WITH ADAPTIVE BACKOFF.
     def _transcribe_with_batch_retry(
         self, chunk: RecordingChunk, language: str
     ) -> Tuple[Optional[TranscriptResult], Optional[str]]:
-        """Uploads a batch chunk, retrying transient failures with adaptive backoff.
-
-        Returns ``(result, error_message)`` with exactly one side ``None``. Only
-        :class:`AsrUnavailableError` (connectivity / 5xx / timeout) is retried;
-        rejections and empty audio are terminal. Interrupted by shutdown.
-        """
         max_retries = max(0, int(getattr(self.config, "batch_chunk_retries", 2)))
         attempt = 0
         last_error: Optional[AsrError] = None
@@ -65,16 +57,17 @@ class _BatchTranscriptionMixin:
                     break
                 attempt += 1
                 if self._wait_batch_backoff(self._batch_backoff.next_delay(attempt)):
-                    return None, None  # shutdown interrupted the backoff
+                    return None, None
                 continue
             except AsrError as err:
                 return None, str(err)
-            except Exception as err:  # defensive: never crash the worker silently
+            except Exception as err:
                 return None, f"Unexpected error during transcription: {err}"
         return None, str(last_error) if last_error else "Transcription failed."
 
+
+    # WORKER: UPLOADS A BATCH CHUNK, EMITS RESULT/ERROR, UPDATES STATE.
     def _transcribe_batch_worker(self, chunk: RecordingChunk, language: str):
-        """Worker: uploads a batch chunk, emits result/error, updates state."""
         result: Optional[TranscriptResult] = None
         error_message: Optional[str] = None
         with self._lock:
@@ -116,6 +109,8 @@ class _BatchTranscriptionMixin:
         elif result is not None:
             self._emit(EVENT_TRANSCRIPT, result)
 
+
+    # APPENDS A RESULT TO HISTORY AND TRIMS TO THE MAX ITEM CAP.
     def _append_history_locked(self, result: TranscriptResult):
         self._transcript_history.append(result)
         cap = self.config.max_history_items

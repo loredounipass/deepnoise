@@ -20,8 +20,8 @@ from .loopback import SystemAudioLoopback
 class _DeviceAccessMixin:
     """Device open / probe / close methods (mixed into MixedAudioCapture)."""
 
+    # RETURNS CANDIDATE SAMPLE RATES, PREFERRING THE DEVICE NATIVE RATE.
     def _candidate_rates(self) -> List[int]:
-        """Prefers the device's native rate for full-band capture, then 16 kHz."""
         rates: List[int] = []
         try:
             dev_info = sd.query_devices(self.device, "input")
@@ -34,6 +34,8 @@ class _DeviceAccessMixin:
             rates.append(self.sample_rate_hz)
         return rates
 
+
+    # VERIFIES MICROPHONE ACCESS BEFORE RECORDING STARTS.
     def check_access(self):
         now = time.monotonic()
         if now < self._access_ok_until:
@@ -48,6 +50,8 @@ class _DeviceAccessMixin:
             )
         self._access_ok_until = now + _ACCESS_CACHE_SECONDS
 
+
+    # OPENS THE INPUT STREAM BRIEFLY AND RETURNS THE PEAK SAMPLE LEVEL.
     def _probe_microphone(self) -> float:
         peak = 0.0
 
@@ -78,8 +82,8 @@ class _DeviceAccessMixin:
                 last_err = err
         raise CaptureError(f"Could not open the microphone: {last_err}") from last_err
 
-    # -- stream plumbing ----------------------------------------------------
 
+    # OPENS THE MICROPHONE INPUT STREAM AT THE BEST AVAILABLE RATE.
     def _open_mic(self):
         last_err: Optional[Exception] = None
         for rate in self._candidate_rates():
@@ -104,6 +108,8 @@ class _DeviceAccessMixin:
                 self._stream = None
         raise CaptureError(f"Could not open the microphone: {last_err}")
 
+
+    # MICROPHONE CALLBACK: DOWNSMIXES TO MONO AND PUSHES TO THE FIFO.
     def _mic_callback(self, indata, frames, time_info, status):
         try:
             mono = downmix_to_mono(indata)
@@ -112,8 +118,9 @@ class _DeviceAccessMixin:
         except Exception:
             pass
 
+
+    # STARTS SYSTEM-AUDIO CAPTURE; STORES ERROR AND RETURNS FALSE ON FAILURE.
     def _open_loopback(self):
-        """Starts system-audio capture; stores error and returns False on failure."""
         if not self.capture_system:
             self._loopback_error = ""
             return False
@@ -132,6 +139,8 @@ class _DeviceAccessMixin:
                 pass
             return False
 
+
+    # CLOSES THE MICROPHONE STREAM AND THE LOOPBACK CAPTURE.
     def _close_streams(self):
         with self._lock:
             stream, self._stream = self._stream, None

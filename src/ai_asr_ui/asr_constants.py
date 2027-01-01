@@ -12,8 +12,8 @@ import tempfile
 _DEBUG_LOG = os.path.join(tempfile.gettempdir(), "deepnoise_asr_debug.log")
 
 
+# LIGHTWEIGHT DIAGNOSTIC LOG (CONSOLE + FILE) USED TO TRACE UI EVENTS.
 def _asr_log(message: str):
-    """Lightweight diagnostic log (console + file) used to trace UI events."""
     line = f"[ASR] {message}"
     try:
         print(line, flush=True)
@@ -26,7 +26,6 @@ def _asr_log(message: str):
         pass
 
 
-# --- State feedback colors (match the silver / liquid-glass palette) --------
 _SWITCH_ON_FILL = (0, 102, 204, 255)
 _SWITCH_ON_BORDER = (0, 92, 186, 255)
 _SWITCH_OFF_FILL = (195, 202, 212, 255)
@@ -45,7 +44,6 @@ _STATUS_ERROR = (210, 45, 45, 255)
 
 _FOOTER_IDLE_TEXT = "Stream: Encrypted"
 
-# Win32 Virtual-Key codes used by the custom wrapped text editor
 _VK_BACK = 0x08
 _VK_RETURN = 0x0D
 _VK_END = 0x23

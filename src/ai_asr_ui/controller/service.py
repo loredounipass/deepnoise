@@ -40,10 +40,8 @@ from ..asr_constants import (
 class AsrServiceMixin:
     """Service ownership, user intent handlers, render-thread polling, and lifecycle."""
 
-    # --- initialization ----------------------------------------------------
-
+    # CREATES THE TRANSCRIPTION SERVICE, LANGUAGE PAIR, AND EDITOR STATE.
     def _init_asr_controller(self):
-        """Creates the transcription service, language pair, and editor state."""
         self._asr_service = TranscriptionService(log_fn=_asr_log)
         self._lang_source = ENGLISH.code
         self._lang_target = SPANISH.code
@@ -66,24 +64,20 @@ class AsrServiceMixin:
         self._last_stream_elapsed_ms = 0
         self._asr_last_error_text = ""
         self._last_transcript_elapsed_ms = 0
-        # Streaming "typewriter" reveal: newly transcribed text is typed in
-        # gradually (like a live stream) instead of popping in all at once.
         self._displayed_wrapped_len = 0
         self._stream_reveal_active = False
         self._stream_reveal_now = 0
         self._stream_reveal_target = 0
         self._stream_reveal_t = 0.0
-        self._stream_reveal_cps = 90.0  # characters/second of the typing effect
+        self._stream_reveal_cps = 90.0
         _asr_log("controller initialized (toggle=off, language=en)")
 
-    # --- user intent handlers (invoked from dpg callbacks on the UI thread) -
 
+    # TOGGLES MICROPHONE ARMING VIA THE CAPSULE SWITCH.
     def on_asr_switch_clicked(self, *args):
-        """Toggles microphone arming via the capsule switch."""
         wanted = not self._switch_on
         self._asr_last_error_text = ""
         self._asr_service.set_mic_enabled(wanted)
-        # Reflect the actual arming result (arm can fail if no microphone).
         self._switch_on = self._asr_service.mic_enabled
         self._render_switch()
         self._render_mic_state()
@@ -92,8 +86,9 @@ class AsrServiceMixin:
         else:
             self._set_footer_status("Microphone on — click the mic icon to record", _STATUS_NEUTRAL)
 
+
+    # STARTS OR STOPS A RECORDING SESSION. NEVER RECORDS AUTOMATICALLY.
     def on_asr_mic_clicked(self, *args):
-        """Starts or stops a recording session. Never records automatically."""
         service = self._asr_service
         state = service.state
         if state == RecordingState.RECORDING:
@@ -102,12 +97,11 @@ class AsrServiceMixin:
             if not service.mic_enabled:
                 self._set_footer_status("Enable the microphone toggle first", _STATUS_ERROR)
                 return
-            # While old chunks are still transcribing, the mic remains usable:
-            # clicking starts a fresh recording without waiting for them.
             service.start_recording()
 
+
+    # APPLIES PROGRAMMATIC/EXTERNAL TEXT CHANGES AND UPDATES WORD WRAPPING.
     def on_asr_input_changed(self, sender=None, app_data=None):
-        """Applies programmatic/external text changes and updates word wrapping."""
         if not dpg.does_item_exist("asr_transcript_view"):
             return
         text = app_data if isinstance(app_data, str) else (dpg.get_value("asr_transcript_view") or "")
@@ -119,8 +113,9 @@ class AsrServiceMixin:
         )
         self._set_transcript_raw(raw_text, caret_raw=len(raw_text), scroll_to_caret=True)
 
+
+    # CLEARS ALL TEXT FROM THE LEFT TRANSCRIPT BOX AND RESTORES PLACEHOLDER.
     def on_asr_clear_clicked(self, sender=None, app_data=None):
-        """Clears all text from the left transcript box and restores placeholder."""
         self._set_transcript_raw("", caret_raw=0, scroll_to_caret=True)
         self.set_translation_text("")
         self._stream_had_utterance = False
@@ -140,22 +135,29 @@ class AsrServiceMixin:
         else:
             self._set_footer_status(_FOOTER_IDLE_TEXT, _STATUS_NEUTRAL)
 
+
+    # THE LEFT LANGUAGE BUTTON: RE-AFFIRMS IT AS THE ACTIVE LANGUAGE.
     def on_asr_lang_source_clicked(self, *args):
-        """The left language button: re-affirms it as the active language."""
         self._set_active_language(self._lang_source)
 
+
+    # THE RIGHT LANGUAGE BUTTON: PROMOTES IT TO THE ACTIVE LANGUAGE.
     def on_asr_lang_target_clicked(self, *args):
-        """The right language button: promotes it to the active language."""
         self._swap_languages()
 
+
+    # THE SWAP BUTTON: EXCHANGES SOURCE AND TARGET LANGUAGES.
     def on_asr_lang_swap_clicked(self, *args):
-        """The swap button: exchanges source and target languages."""
         self._swap_languages()
 
+
+    # EXCHANGES SOURCE AND TARGET LANGUAGES.
     def _swap_languages(self):
         self._lang_source, self._lang_target = self._lang_target, self._lang_source
         self._set_active_language(self._lang_source)
 
+
+    # SETS THE ACTIVE LANGUAGE AND UPDATES THE UI.
     def _set_active_language(self, code: str):
         code = get_language(code).code
         self._lang_source = code
@@ -166,10 +168,9 @@ class AsrServiceMixin:
         self._render_language_buttons()
         self._set_footer_status(f"Whisper: {language_name(code)}", _STATUS_NEUTRAL)
 
-    # --- render-thread polling ---------------------------------------------
 
+    # DRAINS SERVICE EVENTS & EDITOR INTERACTIONS ONCE PER RENDER FRAME.
     def _asr_poll(self):
-        """Drains service events & editor interactions once per render frame."""
         service = getattr(self, "_asr_service", None)
         if service is None:
             return
@@ -183,8 +184,6 @@ class AsrServiceMixin:
             elif kind == EVENT_ERROR:
                 message = str(payload)
                 if self._asr_service.state == RecordingState.RECORDING:
-                    # Never hide the active recording cue because an older
-                    # background chunk failed or had no speech.
                     self._set_footer_status(
                         f"Recording… ({message})", _STATUS_ERROR
                     )
@@ -204,6 +203,8 @@ class AsrServiceMixin:
             self._ensure_caret_visible()
         self._render_editor_caret_and_selection()
 
+
+    # HANDLES A STATE CHANGE EVENT FROM THE SERVICE.
     def _on_state_event(self, state):
         self._render_mic_state()
         if state == RecordingState.RECORDING:
@@ -229,6 +230,8 @@ class AsrServiceMixin:
                 return
             self._set_footer_status(_FOOTER_IDLE_TEXT, _STATUS_NEUTRAL)
 
+
+    # HANDLES A FINAL TRANSCRIPT EVENT FROM THE SERVICE.
     def _on_transcript_event(self, result):
         _asr_log(f"transcript event received ({result.elapsed_ms} ms, lang={result.language})")
         text = (result.text or "").strip()
@@ -237,10 +240,6 @@ class AsrServiceMixin:
 
         max_chars = self._asr_service.config.max_transcript_chars
         current = (self._transcript_raw_text or "").strip()
-        # Join with a single space (not a newline) so successive transcriptions
-        # flow as continuous prose: the second phrase keeps filling the current
-        # line and only wraps to a new one when it reaches the box width. A "\n"
-        # here would force every new transcription onto its own line below.
         combined = f"{current} {text}" if current else text
         combined = combined[-max_chars:]
 
@@ -248,7 +247,6 @@ class AsrServiceMixin:
         self._render_latency(result.elapsed_ms)
         self._last_transcript_elapsed_ms = result.elapsed_ms
         if self._asr_service.state == RecordingState.RECORDING:
-            # A background batch finished while a new recording is running.
             self._set_footer_status(
                 f"Recording… transcript ready • {result.elapsed_ms} ms",
                 _STATUS_RECORDING,
@@ -256,20 +254,9 @@ class AsrServiceMixin:
         else:
             self._set_footer_status(f"Transcript ready • {result.elapsed_ms} ms", _STATUS_READY)
 
-    def _on_stream_transcript(self, text):
-        """Appends one live streaming utterance to the transcript as it arrives.
 
-        Each chunk is transcribed independently, so a word can straddle a chunk
-        boundary and come back repeated at the start of the next chunk. Rather
-        than blind concatenation, the whole-word overlap between the tail of the
-        existing transcript and the head of the new chunk is merged
-        (:func:`~.textutils.dictation_merge.merge_shared_overlap`). Coincidental
-        single-letter matches ("...me parece" + "excelente") and
-        punctuation-delimited repeats ("no, no") are preserved.
-        """
-        # Read latency metadata before stripping (strip() returns a plain str).
-        # The service attaches it per event, so concurrent recording sessions
-        # cannot make the UI pair this text with another session's history.
+    # APPENDS ONE LIVE STREAMING UTTERANCE TO THE TRANSCRIPT AS IT ARRIVES.
+    def _on_stream_transcript(self, text):
         elapsed_ms = int(getattr(text, "elapsed_ms", 0) or 0)
         text = (text or "").strip()
         if not text:
@@ -286,8 +273,6 @@ class AsrServiceMixin:
             combined, caret_raw=len(combined), scroll_to_caret=True, animate=True
         )
         if elapsed_ms <= 0:
-            # Fallback for plain-str payloads (older callers/tests): best effort
-            # from the shared history.
             history = self._asr_service.history
             last = history[-1] if history else None
             elapsed_ms = int(getattr(last, "elapsed_ms", 0) or 0) if last is not None else 0
@@ -324,17 +309,17 @@ class AsrServiceMixin:
             else:
                 self._set_footer_status("Transcript ready", _STATUS_READY)
 
-    # --- lifecycle ----------------------------------------------------------
 
+    # APPLIES THE INITIAL CONTROLLER STATE TO THE FRESHLY BUILT UI.
     def _asr_sync_initial_ui(self):
-        """Applies the initial controller state to the freshly built UI."""
         self._render_switch()
         self._render_mic_state()
         self._render_language_buttons()
         self._render_counter(0)
 
+
+    # RELEASES CAPTURE RESOURCES WHEN THE WINDOW CLOSES.
     def _asr_shutdown(self):
-        """Releases capture resources when the window closes."""
         service = getattr(self, "_asr_service", None)
         if service is not None:
             try:

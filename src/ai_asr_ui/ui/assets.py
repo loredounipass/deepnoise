@@ -19,18 +19,18 @@ else:
 ICON_ICO_PATH = os.path.join(APP_DIR, "assets", "images", "deepnoise.ico")
 
 
+# CONVERTS AN RGBA PIL IMAGE INTO A FLAT NORMALIZED FLOAT32 DEARPYGUI BUFFER.
 def image_to_dpg_texture(img: Image.Image) -> np.ndarray:
-    """Converts an RGBA PIL Image into a flat normalized float32 DearPyGui buffer."""
     rgba = img.convert("RGBA")
     return (np.asarray(rgba, dtype=np.float32) / 255.0).ravel()
 
 
+# RENDERS A 4X-SUPERSAMPLED ANTI-ALIASED RGBA ICON FOR THE AI ASR WINDOW.
 def render_asr_icon(
     kind: str,
     size: int = 16,
     color: Tuple[int, int, int, int] = (90, 99, 114, 255),
 ) -> Image.Image:
-    """Renders a 4x-supersampled anti-aliased RGBA icon for the AI ASR window."""
     ss = 4
     dim = max(16, int(size) * ss)
     img = Image.new("RGBA", (dim, dim), (0, 0, 0, 0))
@@ -61,12 +61,9 @@ def render_asr_icon(
         d.line([pt(17.5, 6.5), pt(6.5, 17.5)], fill=c, width=sw)
 
     elif kind == "swap_horiz":
-        # Upper arrow pointing right, lower arrow pointing left (Material swap_horiz)
         lw = max(2, int(round(1.9 * u)))
-        # Top arrow (->)
         d.line([pt(5.5, 8.8), pt(18.0, 8.8)], fill=c, width=lw)
         d.line([pt(14.5, 5.4), pt(18.2, 8.8), pt(14.5, 12.2)], fill=c, width=lw, joint="curve")
-        # Bottom arrow (<-)
         d.line([pt(6.0, 15.2), pt(18.5, 15.2)], fill=c, width=lw)
         d.line([pt(9.5, 11.8), pt(5.8, 15.2), pt(9.5, 18.6)], fill=c, width=lw, joint="curve")
 
@@ -77,27 +74,20 @@ def render_asr_icon(
         d.line([pt(8.5, 20.5), pt(15.5, 20.5)], fill=c, width=sw)
 
     elif kind == "history":
-        # Clock circle + hands matching Material's schedule/history icon
         d.ellipse(box(3.2, 3.2, 20.8, 20.8), outline=c, width=sw)
         d.line([pt(12.0, 7.2), pt(12.0, 12.2), pt(15.6, 14.4)], fill=c, width=sw, joint="curve")
 
     return img.resize((int(size), int(size)), Image.Resampling.LANCZOS)
 
 
+# RENDERS THE ANODIZED SILVER OUTER BEZEL BACKGROUND.
 def render_silver_bezel_texture(width: int, height: int) -> Image.Image:
-    """
-    Renders the anodized silver outer bezel background matching `.silver-bezel`
-    (145deg metallic silver gradient with subtle chamfered edges).
-    """
     w = max(8, int(width))
     h = max(8, int(height))
 
-    # Normalized diagonal coordinate t in [0, 1] along 145deg axis
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     t = 0.58 * (xx / max(1, w - 1)) + 0.42 * (yy / max(1, h - 1))
 
-    # Keyframe stops from CSS:
-    # 0%: #FFFFFF, 22%: #D5DCE6, 54%: #97A4B7, 78%: #BAC4D2, 100%: #F4F7FA
     stops = np.array([0.0, 0.22, 0.54, 0.78, 1.0], dtype=np.float32)
     r_vals = np.array([255, 213, 151, 186, 244], dtype=np.float32)
     g_vals = np.array([255, 220, 164, 196, 247], dtype=np.float32)
@@ -112,11 +102,8 @@ def render_silver_bezel_texture(width: int, height: int) -> Image.Image:
     return Image.fromarray(arr, mode="RGBA")
 
 
+# RENDERS THE FROSTED PEARLESCENT LIQUID-GLASS PANE GRADIENT.
 def render_liquid_glass_texture(width: int, height: int) -> Image.Image:
-    """
-    Renders the frosted pearlescent liquid-glass pane gradient matching
-    `.liquid-glass-pane` (soft white top-left highlight + cool silver sheen).
-    """
     w = max(8, int(width))
     h = max(8, int(height))
 
@@ -124,21 +111,18 @@ def render_liquid_glass_texture(width: int, height: int) -> Image.Image:
     nx = xx / max(1, w - 1)
     ny = yy / max(1, h - 1)
 
-    # Base 138deg gradient: #FAFBFD -> #EEF3FA -> #E1E9F4
     t = 0.65 * nx + 0.35 * ny
     stops = np.array([0.0, 0.48, 1.0], dtype=np.float32)
     r = np.interp(t, stops, np.array([251, 242, 230], dtype=np.float32))
     g = np.interp(t, stops, np.array([252, 245, 236], dtype=np.float32))
     b = np.interp(t, stops, np.array([254, 250, 244], dtype=np.float32))
 
-    # Top-left radial luminous white sheen (15%, 10%)
     d1 = ((nx - 0.15) / 0.65) ** 2 + ((ny - 0.10) / 0.50) ** 2
     glow1 = np.exp(-2.6 * d1) * 10.0
     r = np.clip(r + glow1, 0, 255)
     g = np.clip(g + glow1, 0, 255)
     b = np.clip(b + glow1, 0, 255)
 
-    # Bottom-right cool tint (85%, 90%)
     d2 = ((nx - 0.85) / 0.60) ** 2 + ((ny - 0.90) / 0.50) ** 2
     cool = np.exp(-2.4 * d2) * 7.0
     r = np.clip(r - cool, 0, 255)
@@ -149,6 +133,7 @@ def render_liquid_glass_texture(width: int, height: int) -> Image.Image:
     return Image.fromarray(arr, mode="RGBA")
 
 
+# RENDERS A CRISP VERTICAL SILVER-CHROME BAR GRADIENT.
 def render_chrome_bar_texture(
     width: int,
     height: int,
@@ -156,7 +141,6 @@ def render_chrome_bar_texture(
     mid_rgb: Tuple[int, int, int] = (244, 247, 251),
     bot_rgb: Tuple[int, int, int] = (234, 239, 246),
 ) -> Image.Image:
-    """Renders a crisp vertical silver-chrome bar gradient."""
     w = max(8, int(width))
     h = max(8, int(height))
     ny = np.linspace(0.0, 1.0, h, dtype=np.float32)[:, None]
@@ -169,4 +153,3 @@ def render_chrome_bar_texture(
     rgb = np.broadcast_to(np.stack([r, g, b], axis=-1), (h, w, 3)).clip(0, 255).astype(np.uint8)
     alpha = np.full((h, w, 1), 255, dtype=np.uint8)
     return Image.fromarray(np.concatenate([rgb, alpha], axis=-1), mode="RGBA")
-

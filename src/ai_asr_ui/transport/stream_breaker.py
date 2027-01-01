@@ -27,6 +27,7 @@ class _HealthBreaker:
     condition lock (see :meth:`HttpChunkStreamClient._acquire_batch`).
     """
 
+    # INITIALIZE THE BREAKER WITH THRESHOLD, COOLDOWN AND HEALTH CALLABLE.
     def __init__(
         self,
         failure_threshold: int,
@@ -43,49 +44,56 @@ class _HealthBreaker:
         self._failures = 0
         self._opened_at = 0.0
 
+
+    # RETURNS THE CURRENT BREAKER STATE (CLOSED/OPEN/HALF_OPEN).
     @property
     def state(self) -> str:
         with self._lock:
             return self._state
 
+
+    # RETURNS THE NUMBER OF CONSECUTIVE FAILURES.
     @property
     def consecutive_failures(self) -> int:
         with self._lock:
             return self._failures
 
+
+    # RESETS THE BREAKER TO CLOSED STATE.
     def reset(self) -> None:
         with self._lock:
             self._state = "closed"
             self._failures = 0
             self._opened_at = 0.0
 
+
+    # RECORDS A SUCCESS (RESET FAILURES, CLOSE THE BREAKER).
     def record_success(self) -> None:
         with self._lock:
             self._failures = 0
             self._state = "closed"
 
+
+    # RECORDS A FAILURE (MAY TRIP OR REOPEN THE BREAKER).
     def record_failure(self) -> None:
         with self._lock:
             self._failures += 1
             if self._state == "half_open":
-                # A half-open trial request failed: reopen with a fresh cooldown.
                 self._state = "open"
                 self._opened_at = self._clock()
             elif self._state == "closed" and self._failures >= self._threshold:
                 self._state = "open"
                 self._opened_at = self._clock()
 
+
+    # RETURNS TRUE WHEN DISPATCH IS ALLOWED (BREAKER CLOSED).
     def allow_dispatch(self) -> bool:
         with self._lock:
             return self._state == "closed"
 
-    def try_begin_probe(self) -> bool:
-        """Claims the right to probe ``/health``: ``open`` -> ``half_open``.
 
-        Returns True for exactly one worker once the cooldown has elapsed;
-        other workers keep waiting. The caller MUST finish with
-        :meth:`finish_probe` (its own lock is released before the probe runs).
-        """
+    # CLAIMS THE RIGHT TO PROBE /HEALTH: OPEN -> HALF_OPEN.
+    def try_begin_probe(self) -> bool:
         with self._lock:
             if self._state != "open":
                 return False
@@ -94,6 +102,8 @@ class _HealthBreaker:
             self._state = "half_open"
             return True
 
+
+    # FINISHES A HEALTH PROBE (CLOSE ON HEALTHY, REOPEN ON FAILURE).
     def finish_probe(self, healthy: bool) -> None:
         with self._lock:
             if healthy:

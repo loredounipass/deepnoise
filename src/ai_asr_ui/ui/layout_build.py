@@ -12,8 +12,8 @@ import dearpygui.dearpygui as dpg
 class LayoutBuildMixin:
     """Constructs the root window, chrome bars, and history overlay."""
 
+    # CONSTRUCTS THE COMPLETE SILVER ANODIZED AI ASR UI HIERARCHY.
     def _build_layout(self, m: dict):
-        """Constructs the complete silver anodized AI ASR UI hierarchy."""
         self._metrics = m
         self._last_vp_size = (m["vp_w"], m["vp_h"])
         self._alignment_settled = False
@@ -26,7 +26,6 @@ class LayoutBuildMixin:
             no_scrollbar=True,
             no_scroll_with_mouse=True,
         ):
-            # 1. Outer anodized silver bezel background (non-blocking image)
             dpg.add_image(
                 "asr_tex_bezel",
                 pos=[0, 0],
@@ -35,7 +34,6 @@ class LayoutBuildMixin:
                 tag="asr_bezel_img",
             )
 
-            # 2. Liquid-glass inner chassis shell
             pad = m["bezel_pad"]
             with dpg.child_window(
                 tag="asr_inner_shell",
@@ -59,7 +57,6 @@ class LayoutBuildMixin:
 
         dpg.bind_item_theme("asr_main_window", self.theme_asr_root)
 
-        # Front overlay drawlist for the left-pane editor selection & blinking caret
         with dpg.viewport_drawlist(front=True, tag="asr_caret_overlay"):
             with dpg.draw_layer(tag="asr_sel_layer"):
                 pass
@@ -72,13 +69,15 @@ class LayoutBuildMixin:
                 show=False,
             )
 
+
+    # DRAWS A RAZOR-SHARP 1PX HORIZONTAL DIVIDER IMAGE.
     def _add_h_divider(self, tag: str, x_pos: int, y_pos: int, width: int, soft: bool = False):
-        """Draws a razor-sharp 1px horizontal divider image (avoids ImGui child min-height)."""
         tex = "asr_tex_divider_soft" if soft else "asr_tex_divider"
         dpg.add_image(tex, pos=[x_pos, y_pos], width=max(1, width), height=1, tag=tag)
 
+
+    # BUILDS THE ANODIZED SILVER ENTERPRISE TITLE BAR WITH ASR READY PILL AND WINDOW CONTROLS.
     def _build_title_bar(self, m: dict):
-        """Builds the anodized silver enterprise title bar with ASR Ready pill and window controls."""
         w = m["inner_w"]
         h = m["title_h"]
         tp = self._compute_title_positions(m)
@@ -103,7 +102,6 @@ class LayoutBuildMixin:
             if self.font_title:
                 dpg.bind_item_font("asr_title_text", self.font_title)
 
-            # Isolated ASR Ready pill container (does not overlap buttons)
             px, py, pw, ph = tp["pill_x"], tp["pill_y"], tp["pill_w"], tp["pill_h"]
             with dpg.child_window(
                 tag="asr_ready_pill_wrap",
@@ -189,8 +187,9 @@ class LayoutBuildMixin:
 
         dpg.bind_item_theme("asr_title_bar", self.theme_asr_chrome_bar)
 
+
+    # BUILDS THE LANGUAGE SELECTOR BAR WITH SOURCE, SWAP BUTTON, AND TARGET.
     def _build_language_bar(self, m: dict):
-        """Builds the language selector bar with Source, Swap button, and Target."""
         w = m["inner_w"]
         h = m["lang_h"]
         lp = self._compute_lang_positions(m)
@@ -243,8 +242,9 @@ class LayoutBuildMixin:
 
         dpg.bind_item_theme("asr_lang_bar", self.theme_asr_chrome_bar)
 
+
+    # BUILDS THE ENTERPRISE FOOTER BAR WITH ASR METADATA AND LATENCY READOUT.
     def _build_footer_bar(self, m: dict):
-        """Builds the enterprise footer bar with ASR metadata and latency readout."""
         w = m["inner_w"]
         h = m["footer_h"]
 
@@ -293,8 +293,9 @@ class LayoutBuildMixin:
 
         dpg.bind_item_theme("asr_footer_bar", self.theme_asr_footer_bar)
 
+
+    # BUILDS THE FROSTED BACKDROP AND LEFT-DOCKED HISTORY DRAWER.
     def _build_history_overlay(self, m: dict):
-        """Builds the frosted backdrop and left-docked History drawer adapted for DeepNoise ASR."""
         hg = self._compute_history_geom(m)
         dw = hg["drawer_w"]
         dh = hg["drawer_h"]

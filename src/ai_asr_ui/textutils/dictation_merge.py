@@ -14,9 +14,6 @@ Pure and side-effect-free: no UI, no I/O - unit-testable in isolation.
 
 import re
 
-# A character belongs to a word (letter/digit, incl. ES/FR/DE/IT/TR accents).
-# Mirrors the reference regex used to tell whole-word overlaps from letter
-# coincidences.
 _WORD_CHAR_RE = re.compile(
     r"[a-z0-9\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1\u00fc\u00e7\u00e0\u00e2\u00e4"
     r"\u00e8\u00ea\u00eb\u00ee\u00ef\u00f4\u0153\u00f9\u00fb\u00fd\u00ff\u00df]",
@@ -24,16 +21,13 @@ _WORD_CHAR_RE = re.compile(
 )
 
 
+# RETURNS TRUE WHEN THE CHARACTER BELONGS TO A WORD.
 def _is_word_char(ch: str) -> bool:
     return bool(_WORD_CHAR_RE.match(ch)) if ch else False
 
 
+# RETURNS A WITH THE LONGEST WHOLE-WORD OVERLAP OF B'S HEAD REMOVED.
 def merge_shared_overlap(a: str, b: str) -> str:
-    """Longest whole-word overlap between the tail of ``a`` and the head of ``b``.
-
-    Returns ``a`` with the duplicated overlap of ``b`` removed; when there is no
-    whole-word overlap the two are joined with a single space.
-    """
     if not a:
         return b
     if not b:
