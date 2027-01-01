@@ -56,9 +56,9 @@ class _StreamTransportMixin:
             )
 
 
-    # WAITS UNTIL FEWER THAN N CHUNKS ARE OUTSTANDING. Returns False when the
-    # generation is stale or the link dropped while waiting (the sender then
-    # reconnects and retries the same chunk).
+    # WAITS UNTIL FEWER THAN N CHUNKS ARE OUTSTANDING.
+    # Returns False when the generation is stale or the link dropped while
+    # waiting (the sender then reconnects and retries the same chunk).
     def _wait_inflight_slot(self, generation: int) -> bool:
         while True:
             with self._lock:
@@ -71,9 +71,9 @@ class _StreamTransportMixin:
             time.sleep(0.05)
 
 
-    # POPS THE OLDEST OUTSTANDING CHUNK AND LEARNS THE BACKEND'S SPEED from
-    # the round-trip. Called when a transcript (or per-chunk error) arrives:
-    # the gateway consumes one message per event, FIFO.
+    # POPS THE OLDEST OUTSTANDING CHUNK AND LEARNS THE BACKEND'S SPEED.
+    # Measured from the round-trip. Called when a transcript (or per-chunk
+    # error) arrives: the gateway consumes one message per event, FIFO.
     def _observe_chunk_result(self) -> None:
         with self._lock:
             if not self._inflight:

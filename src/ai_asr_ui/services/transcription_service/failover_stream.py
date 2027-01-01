@@ -143,8 +143,8 @@ class FailoverStream:
             raise
         return http
 
-    # STARTS THE RECOVERY-PROBE THREAD IF ONE IS NOT ALREADY RUNNING. The
-    # probe retries a fresh WS connect until it succeeds, the stream is
+    # STARTS THE RECOVERY-PROBE THREAD IF ONE IS NOT ALREADY RUNNING.
+    # The probe retries a fresh WS connect until it succeeds, the stream is
     # closed, or the session is back on WS.
     def _start_recovery_probe(self) -> None:
         with self._lock:
@@ -159,8 +159,9 @@ class FailoverStream:
             self._probe_thread = thread
         thread.start()
 
-    # RECOVERY PROBE LOOP: publishes a connected candidate WS to self._ws.
-    # _tick's stability window turns the publication into a switch-back.
+    # RECOVERY PROBE LOOP.
+    # Publishes a connected candidate WS to self._ws; _tick's stability
+    # window turns the publication into a switch-back.
     def _recovery_probe_loop(self) -> None:
         probe_interval = max(
             2.0, float(getattr(self.config, "stream_failover_probe_s", 12.0))
@@ -193,7 +194,7 @@ class FailoverStream:
             with self._lock:
                 self._probe_running = False
 
-    # TRUE WHEN THE PROBE LOOP MUST STOP (close / stop / already on WS).
+    # TRUE WHEN THE PROBE LOOP MUST STOP (CLOSE / STOP / ALREADY ON WS).
     # Caller holds the lock.
     def _stop_needed(self) -> bool:
         return self._closing or self._stop_requested or self._mode == "ws"

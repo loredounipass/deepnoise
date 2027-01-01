@@ -43,6 +43,10 @@ class _FakeService:
         self.stop_calls = 0
         self.start_delay = 0.0
         self.stop_delay = 0.0
+        self.language = None
+
+    def set_language(self, code):
+        self.language = code
 
     def start_recording(self):
         self.start_calls += 1
@@ -125,6 +129,9 @@ class _Harness(AsrServiceMixin):
         pass
 
     def _render_latency(self, elapsed_ms):
+        pass
+
+    def _render_language_buttons(self):
         pass
 
     def _poll_editor_mouse(self):
@@ -330,47 +337,55 @@ class TestMicClickNonBlocking(unittest.TestCase):
 
 
 class TestLanguageButtonLock(unittest.TestCase):
-    """Language selection locks while a recording/transcription session is
-    active (the live session keeps its start-time language) and unlocks when
-    the service is idle again."""
+    """Language changes are ignored while a recording/transcription session
+    is active (the live session keeps its start-time language) and apply
+    again once the service is idle. The lock lives in the click handlers, not
+    in enabled=False, so the buttons keep their normal (un-shadowed) look."""
 
-    def _render(self, state):
-        from src.ai_asr_ui.controller.view import AsrViewMixin
-
+    def _make(self, state):
         service = _FakeService()
         service.state_value = state
         ctrl = _Harness(service)
-        with patch("dearpygui.dearpygui.does_item_exist", return_value=True), \
-             patch("dearpygui.dearpygui.configure_item") as mock_cfg:
-            AsrViewMixin._render_language_buttons(ctrl)
-        return mock_cfg
+        return service, ctrl
 
-    def test_idle_enables_language_buttons(self):
-        mock_cfg = self._render(RecordingState.IDLE)
-        for tag in (
-            "btn_asr_source_lang",
-            "btn_asr_swap_lang",
-            "btn_asr_target_lang",
-        ):
-            mock_cfg.assert_any_call(tag, enabled=True)
+    def test_recording_ignores_language_change(self):
+        service, ctrl = self._make(RecordingState.RECORDING)
+        before = (ctrl._lang_source, ctrl._lang_target)
+        ctrl.on_asr_lang_swap_clicked()
+        ctrl.on_asr_lang_source_clicked()
+        ctrl.on_asr_lang_target_clicked()
+        self.assertEqual((ctrl._lang_source, ctrl._lang_target), before)
+        self.assertIsNone(service.language)  # service never touched
 
-    def test_recording_disables_language_buttons(self):
-        mock_cfg = self._render(RecordingState.RECORDING)
-        for tag in (
-            "btn_asr_source_lang",
-            "btn_asr_swap_lang",
-            "btn_asr_target_lang",
-        ):
-            mock_cfg.assert_any_call(tag, enabled=False)
+    def test_transcribing_ignores_language_change(self):
+        service, ctrl = self._make(RecordingState.TRANSCRIBING)
+        before = (ctrl._lang_source, ctrl._lang_target)
+        ctrl.on_asr_lang_swap_clicked()
+        self.assertEqual((ctrl._lang_source, ctrl._lang_target), before)
+        self.assertIsNone(service.language)
 
-    def test_transcribing_disables_language_buttons(self):
-        mock_cfg = self._render(RecordingState.TRANSCRIBING)
-        for tag in (
-            "btn_asr_source_lang",
-            "btn_asr_swap_lang",
-            "btn_asr_target_lang",
+    def test_idle_applies_language_change(self):
+        service, ctrl = self._make(RecordingState.IDLE)
+        ctrl.on_asr_lang_swap_clicked()
+        # en/es swapped -> source becomes es, target becomes en
+        self.assertEqual(ctrl._lang_source, "es")
+        self.assertEqual(ctrl._lang_target, "en")
+        self.assertEqual(service.language, "es")
+
+    def test_buttons_are_never_disabled(self):
+        # Regression for the "black shadows" bug: the language buttons must
+        # stay enabled=True in every state (the lock is callback-side only).
+        for state in (
+            RecordingState.IDLE,
+            RecordingState.RECORDING,
+            RecordingState.TRANSCRIBING,
         ):
-            mock_cfg.assert_any_call(tag, enabled=False)
+            service, ctrl = self._make(state)
+            with patch("dearpygui.dearpygui.does_item_exist", return_value=True), \
+                 patch("dearpygui.dearpygui.configure_item") as mock_cfg:
+                ctrl._render_language_buttons()
+            for call in mock_cfg.call_args_list:
+                self.assertNotIn("enabled", call.kwargs)
 
 
 class TestMicHaloColors(unittest.TestCase):

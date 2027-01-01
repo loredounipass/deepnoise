@@ -113,7 +113,8 @@ class AsrStreamClient(_StreamTransportMixin):
         self.last_error_message: Optional[str] = None
 
 
-    # OPENS THE STREAM WEBSOCKET. RAISES StreamConnectionError ON FAILURE.
+    # OPENS THE STREAM WEBSOCKET.
+    # Raises StreamConnectionError on failure.
     def connect(self, language: str) -> None:
         self.close()
         url = f"{self.config.ws_url}?language={language}"
@@ -198,11 +199,12 @@ class AsrStreamClient(_StreamTransportMixin):
             return self._send_queue.qsize() + len(self._inflight)
 
 
-    # TAKES AND CLEARS ALL CHUNKS THE BACKEND NEVER ACKNOWLEDGED — in-flight,
-    # in hand, and still queued — in spoken order. Used by the transport
-    # failover to re-send the untranscribed audio over a backup transport
-    # before this client is closed. At-most-once per successful send holds:
-    # chunks already acked are NOT returned (their transcripts arrived).
+    # TAKES AND CLEARS ALL CHUNKS THE BACKEND NEVER ACKNOWLEDGED.
+    # In-flight, in hand, and still queued — in spoken order. Used by the
+    # transport failover to re-send the untranscribed audio over a backup
+    # transport before this client is closed. At-most-once per successful
+    # send holds: chunks already acked are NOT returned (their transcripts
+    # arrived).
     def take_unacked_chunks(self) -> List[bytes]:
         with self._lock:
             chunks: List[bytes] = [

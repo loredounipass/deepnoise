@@ -202,18 +202,40 @@ class AsrServiceMixin:
             self._set_footer_status(_FOOTER_IDLE_TEXT, _STATUS_NEUTRAL)
 
 
+    # TRUE WHEN A LANGUAGE CHANGE MAY BE APPLIED.
+    # Language selection only affects the NEXT recording: while a
+    # recording/transcription session is active the live session keeps its
+    # start-time language, so clicks are ignored rather than misleadingly
+    # updating the UI. (Done here instead of enabled=False because DearPyGui
+    # renders disabled buttons with dark fallback colors — "black shadows".)
+    def _language_change_allowed(self) -> bool:
+        service = getattr(self, "_asr_service", None)
+        if service is None:
+            return True
+        return service.state not in (
+            RecordingState.RECORDING,
+            RecordingState.TRANSCRIBING,
+        )
+
+
     # THE LEFT LANGUAGE BUTTON: RE-AFFIRMS IT AS THE ACTIVE LANGUAGE.
     def on_asr_lang_source_clicked(self, *args):
+        if not self._language_change_allowed():
+            return
         self._set_active_language(self._lang_source)
 
 
     # THE RIGHT LANGUAGE BUTTON: PROMOTES IT TO THE ACTIVE LANGUAGE.
     def on_asr_lang_target_clicked(self, *args):
+        if not self._language_change_allowed():
+            return
         self._swap_languages()
 
 
     # THE SWAP BUTTON: EXCHANGES SOURCE AND TARGET LANGUAGES.
     def on_asr_lang_swap_clicked(self, *args):
+        if not self._language_change_allowed():
+            return
         self._swap_languages()
 
 
@@ -375,9 +397,6 @@ class AsrServiceMixin:
     # HANDLES A STATE CHANGE EVENT FROM THE SERVICE.
     def _on_state_event(self, state):
         self._render_mic_state()
-        # Language selection locks while a session is active (recording or
-        # transcribing) and unlocks again once the service is idle.
-        self._render_language_buttons()
         if state == RecordingState.RECORDING:
             self._stream_had_utterance = False
             self._last_stream_elapsed_ms = 0
