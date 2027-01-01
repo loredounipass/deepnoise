@@ -43,6 +43,10 @@ WM_NCHITTEST = 0x0084
 WM_GETMINMAXINFO = 0x0024
 WM_KEYDOWN = 0x0100
 WM_CHAR = 0x0102
+WM_NCLBUTTONDOWN = 0x00A1
+WM_NCLBUTTONDBLCLK = 0x00A3
+WM_LBUTTONUP = 0x0202
+WM_CANCELMODE = 0x001F
 HTCLIENT = 1
 HTCAPTION = 2
 HTLEFT = 10
@@ -54,6 +58,10 @@ HTBOTTOM = 15
 HTBOTTOMLEFT = 16
 HTBOTTOMRIGHT = 17
 WS_MINIMIZEBOX = 0x00020000
+SWP_NOACTIVATE = 0x0010
+_EDGE_HIT_CODES = frozenset(
+    (HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT, HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT)
+)
 
 
 class MINMAXINFO(ctypes.Structure):
@@ -101,6 +109,7 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
         self._vp_last_change_t = 0.0
         self._vp_finalize_pending = True
         self._vp_settle_s = 0.15
+        self._edge_drag = None
 
 
     # SCALES A BASE PIXEL MEASUREMENT BY ACTIVE MONITOR DPI.
@@ -160,6 +169,84 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
             user32.ShowWindow(self._hwnd, SW_RESTORE)
         else:
             user32.ShowWindow(self._hwnd, SW_MAXIMIZE)
+
+
+    # STARTS A CUSTOM EDGE-RESIZE DRAG, REPLACING THE WIN32 MODAL SIZING LOOP.
+    # The Win32 modal loop freezes the DearPyGui render loop until the drag
+    # ends, so edge drags are applied from the render loop instead (see
+    # _apply_edge_drag). Mouse capture keeps WM_MOUSEMOVE/UP flowing to the
+    # window while the cursor leaves it.
+    def _begin_edge_drag(self, hit: int):
+        if not self._hwnd:
+            return
+        rect = wintypes.RECT()
+        user32.GetWindowRect(self._hwnd, ctypes.byref(rect))
+        pt = wintypes.POINT()
+        user32.GetCursorPos(ctypes.byref(pt))
+        self._edge_drag = {
+            "hit": hit,
+            "sx": pt.x,
+            "sy": pt.y,
+            "left": rect.left,
+            "top": rect.top,
+            "w": rect.right - rect.left,
+            "h": rect.bottom - rect.top,
+        }
+        try:
+            user32.SetCapture(self._hwnd)
+        except Exception:
+            pass
+
+
+    # STOPS THE CUSTOM EDGE-RESIZE DRAG AND RELEASES MOUSE CAPTURE.
+    def _end_edge_drag(self):
+        self._edge_drag = None
+        try:
+            user32.ReleaseCapture()
+        except Exception:
+            pass
+
+
+    # APPLIES THE CURRENT CURSOR POSITION TO THE WINDOW RECT WHILE DRAGGING AN EDGE.
+    # Runs once per render frame; SetWindowPos dispatches WM_SIZE synchronously
+    # so DPG's internal viewport size updates before the next size check.
+    def _apply_edge_drag(self):
+        drag = self._edge_drag
+        if drag is None or not self._hwnd:
+            return
+        if not (user32.GetAsyncKeyState(0x01) & 0x8000):
+            self._end_edge_drag()
+            return
+        pt = wintypes.POINT()
+        user32.GetCursorPos(ctypes.byref(pt))
+        dx = pt.x - drag["sx"]
+        dy = pt.y - drag["sy"]
+        hit = drag["hit"]
+        x = drag["left"]
+        y = drag["top"]
+        w = drag["w"]
+        h = drag["h"]
+
+        if hit in (HTLEFT, HTTOPLEFT, HTBOTTOMLEFT):
+            new_x = x + dx
+            new_w = w - dx
+            if new_w < self._min_w:
+                new_x = x + w - self._min_w
+                new_w = self._min_w
+            x, w = new_x, new_w
+        if hit in (HTRIGHT, HTTOPRIGHT, HTBOTTOMRIGHT):
+            w = max(self._min_w, w + dx)
+        if hit in (HTTOP, HTTOPLEFT, HTTOPRIGHT):
+            new_y = y + dy
+            new_h = h - dy
+            if new_h < self._min_h:
+                new_y = y + h - self._min_h
+                new_h = self._min_h
+            y, h = new_y, new_h
+        if hit in (HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT):
+            h = max(self._min_h, h + dy)
+
+        user32.SetWindowPos(self._hwnd, 0, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE)
 
 
     # CLOSES ONLY THE AI ASR WINDOW CLEANLY.
@@ -301,6 +388,18 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
 
                 return HTCLIENT
 
+            if msg == WM_NCLBUTTONDOWN and int(wparam) in _EDGE_HIT_CODES and not user32.IsZoomed(h):
+                # Resize from the render loop instead of Win32's modal sizing
+                # loop (which would freeze rendering until the drag ends).
+                self._begin_edge_drag(int(wparam))
+                return 0
+
+            if msg == WM_NCLBUTTONDBLCLK and int(wparam) in _EDGE_HIT_CODES:
+                return 0
+
+            if msg in (WM_LBUTTONUP, WM_CANCELMODE) and self._edge_drag is not None:
+                self._end_edge_drag()
+
             if getattr(self, "_editor_focused", False) and not getattr(self, "_history_open", False):
                 if msg == WM_KEYDOWN:
                     vk = int(wparam)
@@ -363,6 +462,8 @@ class AIAsrUIWindow(AIAsrThemesMixin, AIAsrLayoutMixin, AsrControllerMixin):
         self._setup_win32_resize_and_chrome(vp_w, vp_h)
 
         while dpg.is_dearpygui_running():
+            if self._edge_drag is not None:
+                self._apply_edge_drag()
             cur_w = dpg.get_viewport_client_width()
             cur_h = dpg.get_viewport_client_height()
             now = time.monotonic()

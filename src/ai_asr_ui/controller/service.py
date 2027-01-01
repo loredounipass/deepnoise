@@ -9,6 +9,7 @@ original ``controller`` module; recombined with the editor & view mixins by
 """
 
 from collections import deque
+import threading
 import time
 
 import dearpygui.dearpygui as dpg
@@ -47,6 +48,7 @@ class AsrServiceMixin:
         self._lang_target = SPANISH.code
         self._asr_service.set_language(self._lang_source)
         self._switch_on = False
+        self._asr_arming = False
         self._asr_service.set_mic_enabled(False)
 
         self._transcript_raw_text = ""
@@ -74,17 +76,34 @@ class AsrServiceMixin:
 
 
     # TOGGLES MICROPHONE ARMING VIA THE CAPSULE SWITCH.
+    # Arming opens the capture stream (probe + WASAPI open), which can block
+    # for hundreds of ms, so it runs on a worker thread: the switch flips
+    # instantly and the EVENT_MIC_ENABLED / EVENT_ERROR events drained by
+    # _asr_poll correct the visual state if the service rejects it.
     def on_asr_switch_clicked(self, *args):
+        if getattr(self, "_asr_arming", False):
+            return
         wanted = not self._switch_on
         self._asr_last_error_text = ""
-        self._asr_service.set_mic_enabled(wanted)
-        self._switch_on = self._asr_service.mic_enabled
+        self._switch_on = wanted
         self._render_switch()
         self._render_mic_state()
-        if not self._switch_on:
-            self._set_footer_status("Microphone disabled", _STATUS_NEUTRAL)
+        if wanted:
+            self._set_footer_status("Enabling microphone…", _STATUS_NEUTRAL)
         else:
-            self._set_footer_status("Microphone on — click the mic icon to record", _STATUS_NEUTRAL)
+            self._set_footer_status("Microphone disabled", _STATUS_NEUTRAL)
+
+        self._asr_arming = True
+
+        def _arm_worker():
+            try:
+                self._asr_service.set_mic_enabled(wanted)
+            except Exception:
+                pass
+            finally:
+                self._asr_arming = False
+
+        threading.Thread(target=_arm_worker, daemon=True, name="asr-mic-arm").start()
 
 
     # STARTS OR STOPS A RECORDING SESSION. NEVER RECORDS AUTOMATICALLY.
@@ -194,6 +213,10 @@ class AsrServiceMixin:
                 self._switch_on = bool(payload)
                 self._render_switch()
                 self._render_mic_state()
+                if self._switch_on:
+                    self._set_footer_status(
+                        "Microphone on — click the mic icon to record", _STATUS_NEUTRAL
+                    )
 
         self._poll_editor_mouse()
         self._drain_editor_input_queue()

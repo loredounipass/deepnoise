@@ -15,7 +15,7 @@ import os
 from dataclasses import dataclass
 
 
-DEFAULT_ASR_BASE_URL = "https://redesigned-capybara-jjpr5x9p4xpg2q9pq-9000.app.github.dev"
+DEFAULT_ASR_BASE_URL = "https://fuzzy-zebra-wrqv7wxq9p5p3xp9-9000.app.github.dev"
 
 
 @dataclass(frozen=True)
